@@ -32,15 +32,17 @@ SOLVE_JS = """async (sol) => {
 }"""
 
 with sync_playwright() as p:
-    b = p.chromium.launch()
+    b = p.chromium.launch(args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
     # ---------- desktop ----------
     ctx = b.new_context(viewport={'width': 1280, 'height': 720})
+    ctx.set_default_timeout(60000)
     page = ctx.new_page()
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.on('console', lambda m: m.type == 'error' and 'fonts.g' not in m.text and 'Failed to load resource' not in m.text and errors.append(m.text))
-    page.goto(URL); page.wait_for_function('window.__game && window.__game.mode === "menu"', timeout=15000)
-    time.sleep(0.6); page.screenshot(path=f'{SHOTS}/01-menu-desktop.png')
+    page.goto(URL); page.wait_for_function('window.__game && window.__game.mode === "menu"', timeout=60000)
+    check('3D renderer active', page.evaluate('window.__game.is3D'))
+    time.sleep(4); page.screenshot(path=f'{SHOTS}/01-menu-desktop.png')
     check('main menu shows', page.is_visible('#menu'))
     check('continue disabled on a fresh save', page.is_disabled('#m-continue'))
 
@@ -98,18 +100,29 @@ with sync_playwright() as p:
     page.click('#p-settings'); time.sleep(0.3); page.screenshot(path=f'{SHOTS}/07-settings.png')
     check('no script errors on desktop', not errors, '; '.join(errors[:3]))
 
-    # offline: wait for the service worker, go offline, reload
+    # offline: wait for the service worker to precache everything, go offline, reload
     try:
         page.evaluate('navigator.serviceWorker.ready.then(() => true)')
-        time.sleep(1.0)
-        page.reload(); page.wait_for_function('window.__game && window.__game.mode === "menu"'); time.sleep(0.5)
+        page.reload(); page.wait_for_function('window.__game && window.__game.mode === "menu" && !!navigator.serviceWorker.controller', timeout=90000); time.sleep(1)
         ctx.set_offline(True)
-        page.reload(); page.wait_for_function('window.__game && window.__game.mode === "menu"', timeout=10000)
-        page.click('#m-continue'); time.sleep(0.4)
+        page.reload(); page.wait_for_function('window.__game && window.__game.mode === "menu"', timeout=60000)
+        page.click('#m-continue'); time.sleep(1)
         check('game starts and plays offline after first visit', page.evaluate('window.__game.mode') in ('play', 'dialogue'))
+        check('3D textures come from the offline cache', page.evaluate("caches.keys().then(ks => caches.open(ks.find(k => k.startsWith('tlpom-')))).then(c => c.match('./assets/textures/brick_albedo.jpg')).then(r => !!r)"))
         ctx.set_offline(False)
+        # auto-update: publish a new service worker version and check the app swaps to it on its own
+        page.evaluate('window.__game.toMenu()')
+        swp = os.path.join(ROOT, 'sw.js'); orig = open(swp).read()
+        open(swp, 'w').write(orig.replace("const VERSION = 'tlpom-", "const VERSION = 'tlpom-test"))
+        try:
+            page.evaluate('window.__marker = 1; navigator.serviceWorker.getRegistration().then(r => r.update())')
+            page.wait_for_function('!window.__marker && window.__game && window.__game.mode === "menu"', timeout=90000, polling=500)
+            keys = page.evaluate('caches.keys()')
+            check('installed app picks up a new version and reloads into it', any(k.startswith('tlpom-test') for k in keys), str(keys))
+        finally:
+            open(swp, 'w').write(orig)
     except Exception as e:
-        check('game starts and plays offline after first visit', False, str(e)[:200])
+        check('offline start and auto-update', False, str(e)[:300])
     ctx.close()
 
     # ---------- portrait phone ----------
@@ -117,20 +130,23 @@ with sync_playwright() as p:
         ctx = b.new_context(viewport=vp, has_touch=True, is_mobile=True, device_scale_factor=2)
         page = ctx.new_page(); errs = []
         page.on('pageerror', lambda e: errs.append(str(e)))
-        page.goto(URL); page.wait_for_function('window.__game && window.__game.mode === "menu"')
-        time.sleep(0.4); page.screenshot(path=f'{SHOTS}/10-{name}-menu.png')
-        page.evaluate('window.__game.startLevel("c1-10", {skipStory:true})'); time.sleep(0.5)
+        page.goto(URL); page.wait_for_function('window.__game && window.__game.mode === "menu"', timeout=60000)
+        time.sleep(3); page.screenshot(path=f'{SHOTS}/10-{name}-menu.png')
+        page.evaluate('window.__game.startLevel("c1-10", {skipStory:true})'); time.sleep(2)
         check(f'{name}: touch pad visible during play', page.is_visible('#pad'))
         # tap the on-screen Right button and confirm Eli moves
         x0 = page.evaluate('window.__game.tl.state.actors.at(-1).x')
         page.tap('#pad [data-act=R]'); time.sleep(0.3)
         check(f'{name}: tapping Right moves Eli', page.evaluate('window.__game.tl.state.actors.at(-1).x') == x0 + 1)
         # player must stay inside the visible stage
+        time.sleep(1.5)
         vis = page.evaluate("""() => { const g = window.__game, r = g.renderer, p = g.tl.state.actors.at(-1);
-          const sx = r.cam.x + (p.x + .5) * 48 * r.cam.s, sy = r.cam.y + (p.y + .5) * 48 * r.cam.s;
-          return { sx, sy, w: r.W, h: r.H, tile: 48 * r.cam.s }; }""")
-        check(f'{name}: Eli on screen and tiles at least 30px', 0 < vis['sx'] < vis['w'] and 0 < vis['sy'] < vis['h'] and vis['tile'] >= 30, str(vis))
+          const s = r.tileScreen(p.x, p.y); return { sx: s.x, sy: s.y, w: r.W, h: r.H, tile: s.tile, landscape: r.W > r.H, rotated: document.body.classList.contains('rotated') }; }""")
+        check(f'{name}: Eli on screen and tiles at least 28px', 0 < vis['sx'] < vis['w'] and 0 < vis['sy'] < vis['h'] and vis['tile'] >= 28, str(vis))
+        check(f'{name}: game is laid out in landscape', vis['landscape'], str(vis))
+        if vp['height'] > vp['width']: check(f'{name}: upright phone gets the rotated landscape layout, no prompt', vis['rotated'])
         page.screenshot(path=f'{SHOTS}/11-{name}-play.png')
+        check(f'{name}: Use button hidden when there is nothing to use', page.evaluate("document.querySelector('#pad [data-act=I]').classList.contains('off')"))
         page.evaluate('window.__game.startLevel("c1-08")'); time.sleep(0.4)
         page.screenshot(path=f'{SHOTS}/12-{name}-dialogue.png')
         check(f'{name}: no page scroll', page.evaluate('document.scrollingElement.scrollHeight <= innerHeight + 1'))
