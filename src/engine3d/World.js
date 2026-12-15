@@ -189,6 +189,34 @@ export function buildLevel(L, def, opts = {}) {
     objs.fragment = { g, piece, light, taken: false };
   }
 
+  // ---- remembered (~) and forgotten (=) tiles, and memory orbs ----
+  objs.ghosts = []; objs.orbs = [];
+  L.ghosts.forEach(gt => {
+    const g = new THREE.Group(); g.position.set(tx(gt.x), ty(gt.y), 0); group.add(g);
+    const base = M[vis(gt.x, gt.y - 1) ? 'wall' : 'top'];
+    const mat = base.clone(); mat.transparent = true; mat.opacity = 1;
+    if (gt.kind === '=') { mat.color = new THREE.Color('#d9c7a8'); }
+    mat.emissive = new THREE.Color(gt.kind === '~' ? '#3c78d8' : '#c8a46a'); mat.emissiveIntensity = 0;
+    const solidM = new THREE.Mesh(new RoundedBoxGeometry(.98, .98, D * 2, 2, .04), mat); solidM.position.y = .5; solidM.castShadow = true; solidM.receiveShadow = true; g.add(solidM);
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(.96, .96, D * 2 - .02)),
+      new THREE.LineDashedMaterial({ color: gt.kind === '~' ? '#7fb6ff' : '#e9d2a8', dashSize: .08, gapSize: .05, transparent: true, opacity: .9 }));
+    edges.computeLineDistances(); edges.position.y = .5; g.add(edges);
+    const fillM = new THREE.MeshBasicMaterial({ color: gt.kind === '~' ? '#7fb6ff' : '#e9d2a8', transparent: true, opacity: .1, depthWrite: false });
+    const fill = new THREE.Mesh(new THREE.BoxGeometry(.96, .96, D * 2 - .02), fillM); fill.position.y = .5; g.add(fill);
+    objs.ghosts.push({ g, mat, solidM, edges, fillM, kind: gt.kind, s: new Spring(gt.kind === '=' ? 1 : 0), solid: gt.kind === '=' });
+  });
+  L.orbs.forEach(o => {
+    const g = new THREE.Group(); g.position.set(tx(o.x), ty(o.y) + .5, 0); group.add(g);
+    const core = new THREE.Mesh(new THREE.SphereGeometry(.15, 32, 16), new THREE.MeshStandardMaterial({ color: '#dff0ff', emissive: '#6fb2ff', emissiveIntensity: 3, roughness: .1 }));
+    g.add(core);
+    const shell = new THREE.Mesh(new THREE.SphereGeometry(.22, 32, 16), new THREE.MeshPhysicalMaterial({ color: '#bfe0ff', transparent: true, opacity: .25, roughness: 0, transmission: .6, thickness: .2 }));
+    g.add(shell);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(.3, .012, 8, 48), new THREE.MeshBasicMaterial({ color: '#9cc8ff', transparent: true, opacity: .8 }));
+    g.add(ring);
+    const light = new THREE.PointLight('#7fb6ff', 1.8, 3, 2); g.add(light);
+    objs.orbs.push({ g, core, ring, light, taken: false });
+  });
+
   // ---- decorations: props, hanging lamps (pendulums), bunting (verlet rope), house shell or street ----
   const busy = new Set([L.start, L.exit, L.fragment, ...L.plates, ...L.doors, ...L.levers, ...L.boxes, ...L.npcStarts].filter(Boolean).map(p => p.x + ',' + p.y));
   const lights = [];
@@ -205,6 +233,7 @@ export function buildLevel(L, def, opts = {}) {
   const emitters = [];
   if (indoor) emitters.push({ type: 'smoke', x: W * .72 + .3, y: H + Math.min(W * .3, 3) * .75 + .9, z: 0, rate: 2.5 });
   if (indoor) emitters.push({ type: 'mote', area: [1, 1, W - 2, H - 2], rate: 3 });
+  L.orbs.forEach(o => emitters.push({ type: 'blue', x: tx(o.x), y: ty(o.y) + .5, z: 0, rate: 4, orb: true }));
   if (!indoor) emitters.push({ type: theme === 'garden' ? 'leaf' : 'mote', area: [-2, 1, W + 4, H + 2], rate: theme === 'garden' ? 1.6 : 1.2 });
 
   function update(dt, t, actors, reduced) {
@@ -214,6 +243,15 @@ export function buildLevel(L, def, opts = {}) {
     objs.levers.forEach(l => { l.pivot.rotation.z = -l.s.step(dt, l.on ? .62 : -.62, 300, 14); l.knob.material.emissiveIntensity = l.on ? 1.1 : .2; });
     objs.boxes.forEach(b => { const sy = b.sy.step(dt, 1, 300, 10); b.mesh.scale.set(1 / Math.sqrt(sy), sy, 1 / Math.sqrt(sy)); b.mesh.position.y = .42 * sy; b.mesh.rotation.z = b.tilt.step(dt, 0, 160, 8); });
     if (objs.fragment && !objs.fragment.taken) { const f = objs.fragment; f.piece.rotation.y = reduced ? .4 : t * 1.6; f.piece.position.y = reduced ? 0 : Math.sin(t * 2.3) * .06; f.light.intensity = 1.4 + Math.sin(t * 3) * .3; }
+    objs.ghosts.forEach(gh => {
+      const v = Math.max(0, Math.min(1.15, gh.s.step(dt, gh.solid ? 1 : 0, 140, 11)));
+      gh.mat.opacity = Math.min(1, v); gh.solidM.visible = v > .02;
+      gh.solidM.scale.set(1, .6 + .4 * Math.min(1, v), 1);
+      gh.mat.emissiveIntensity = gh.kind === '~' ? (1 - Math.min(1, v)) * 1.5 + .15 : .05;
+      gh.edges.material.opacity = .25 + (1 - Math.min(1, v)) * .75; gh.fillM.opacity = (1 - Math.min(1, v)) * .14;
+      if (!reduced) gh.edges.material.dashSize = .08 + Math.sin(t * 3 + gh.g.position.x) * .02;
+    });
+    objs.orbs.forEach(o => { o.g.visible = !o.taken; if (!o.taken && !reduced) { o.g.position.y += Math.sin(t * 2.4) * .002; o.ring.rotation.x = t * 1.3; o.ring.rotation.y = t * .9; o.core.material.emissiveIntensity = 2.6 + Math.sin(t * 4) * .5; } });
     if (objs.exit) { objs.exit.light.intensity = 2 + (reduced ? 0 : Math.sin(t * 2) * .35); objs.exit.coneMat.opacity = .13 + (reduced ? 0 : Math.sin(t * 1.7) * .03); }
     // pendulum lamps: nudged by anyone walking beneath them
     pendulums.forEach(p => {
@@ -242,6 +280,9 @@ function placeProps(decor, L, theme, r, busy, isWall, tx, ty, lights, pendulums)
     garden: ['flowers', 'gnome', 'can', 'flowers', 'bush'],
     street: ['postbox', 'bench', 'lamppost', 'bin', 'planter'],
     station: ['bench', 'lamppost', 'suitcase', 'sign', 'bench'],
+    study: ['boxes', 'books', 'lamp', 'frame', 'boxes', 'table', 'window'],
+    attic: ['boxes', 'suitcase', 'lamp', 'boxes', 'plant'],
+    cellar: ['boxes', 'bin', 'suitcase', 'boxes'],
   }[theme] || [];
   const used = {};
   const z = -.38;
@@ -271,7 +312,7 @@ function placeProps(decor, L, theme, r, busy, isWall, tx, ty, lights, pendulums)
     }
   }
 }
-const THEMES_INDOOR = new Set(['bedroom', 'hall', 'kitchen']);
+const THEMES_INDOOR = new Set(['bedroom', 'hall', 'kitchen', 'study', 'attic', 'cellar']);
 
 const PROPS = {
   bed(g) {
@@ -360,6 +401,11 @@ const PROPS = {
   },
   bin(g) { cyl(.17, .15, .5, solid('#5c6b5a', { metalness: .4, roughness: .5 }), 0, .25, 0, g, 18); cyl(.19, .19, .04, solid('#4b574a', { metalness: .4 }), 0, .52, 0, g, 18); },
   planter(g, r) { rbox(.7, .3, .3, .03, pbr('wood', { color: '#8a6a4a' }), 0, .15, 0, g); PROPS.flowers(g, r); },
+  boxes(g, r) {
+    const cb = pbr('cardboard');
+    const n = 1 + Math.floor(r() * 3);
+    for (let i = 0; i < n; i++) { const sz = .32 + r() * .14; const b = rbox(sz, sz * .8, sz, .02, cb, (r() - .5) * .3, sz * .4 + i * sz * .78, 0, g); b.rotation.y = (r() - .5) * .5; }
+  },
   suitcase(g) { rbox(.5, .36, .18, .04, solid('#8a4f32', { roughness: .45 }), 0, .18, 0, g); box(.14, .03, .03, solid('#2b2b2b'), 0, .4, 0, g); [-.15, .15].forEach(x => box(.04, .37, .19, solid('#c9a14a', { metalness: .8, roughness: .3 }), x, .18, 0, g)); },
   sign(g) {
     const iron = solid('#26282b', { metalness: .7, roughness: .45 });

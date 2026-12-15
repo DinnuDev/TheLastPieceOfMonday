@@ -82,6 +82,7 @@ export class Renderer3D {
     this.forecastLine = null; this.forecastRef = null;
     this.camInit = false; this.pan = 0;
     this._emitT = 0;
+    this.zoom = 0; this.introT = this.opts.reducedMotion ? 0 : 1.6;
     this._frame(true);
   }
 
@@ -100,49 +101,63 @@ export class Renderer3D {
     if (!this.L) return;
     const L = this.L, indoor = this.level?.indoor;
     const roof = indoor ? Math.min(L.w * .3, 3) + .4 : .6;
+    this.roofH = roof;
     const fitW = L.w + 1.2, fitH = L.h + roof + .6;
     const t = Math.tan(FOV * Math.PI / 360);
     const availH = Math.max(80, this.H - this.inset.top - this.inset.bottom), availW = Math.max(80, this.W - this.inset.left - this.inset.right);
-    let dist = Math.max((fitH / 2) / t * (this.H / availH), (fitW / 2) / (t * this.camera.aspect) * (this.W / availW));
-    // never let tiles drop under ~30px: zoom in and follow Eli instead
-    const tilePx = this.H / (2 * dist * t);
-    this.follow = tilePx < 30;
-    if (this.follow) dist = this.H / (2 * 30 * t);
-    this.dist = dist;
-    const wpp = 2 * dist * t / this.H; // world units per pixel at the play plane
-    this.baseLook = new THREE.Vector3(L.w / 2, (L.h + roof) / 2 - .1 + (this.inset.top - this.inset.bottom) / 2 * wpp, 0);
+    // overview: the whole room fits
+    this.fitDist = Math.max((fitH / 2) / t * (this.H / availH), (fitW / 2) / (t * this.camera.aspect) * (this.W / availW));
+    if (this.H / (2 * this.fitDist * t) < 30) this.fitDist = this.H / (2 * 30 * t);
+    // close: about six tiles tall around Eli, never wider than the overview
+    const tilePx = Math.max(58, Math.min(150, this.H / 6));
+    this.closeDist = Math.min(this.fitDist, this.H / (2 * tilePx * t));
+    this.wpp = 2 * t / this.H; // world units per pixel per unit of distance
     if (snap) this.camInit = false;
   }
 
+  /** 0 = whole room, 1 = close on Eli. */
+  setZoom(z) { this.zoomTarget = Math.max(0, Math.min(1, z)); }
+  get zoomLevel() { return this.zoomTarget ?? 1; }
+
   _cameraUpdate(dt) {
     const reduced = this.opts.reducedMotion;
-    let look = this.baseLook.clone(), dist = this.dist;
-    const p = this._actorWorld('p');
-    if (this.follow && p) {
-      const t = Math.tan(FOV * Math.PI / 360), halfW = dist * t * this.camera.aspect;
-      look.x = Math.min(this.L.w - halfW + .6, Math.max(halfW - .6, p.x + this.pan * 2 * dist * t / this.H));
-    }
+    const L = this.L, t = Math.tan(FOV * Math.PI / 360);
+    // establishing shot at the start of a room, then dolly in
+    if (this.introT > 0) this.introT -= dt;
+    const want = this.introT > 0 ? 0 : (this.zoomTarget ?? 1);
+    this.zoom = reduced ? want : this.zoom + (want - this.zoom) * Math.min(1, dt * (this.introT > 0 ? 8 : 2.2));
+    let dist = this.fitDist + (this.closeDist - this.fitDist) * this.zoom;
+    const p = this._actorWorld('p') || { x: L.w / 2, y: L.h / 2 };
+    let fx = p.x + this.pan * this.wpp * dist, fy = p.y + .75;
     if (this.focusKey) {
       const f = this._actorWorld(this.focusKey);
-      if (f) { look.set(f.x + .2, f.y + .55, 0); dist = Math.min(dist, 6.5); }
+      if (f) { fx = f.x + .25; fy = f.y + .7; dist = Math.min(dist, this.closeDist * .72, this.fitDist); }
     }
+    // keep the frame inside the diorama, and keep the HUD from covering Eli
+    const halfH = dist * t, halfW = halfH * this.camera.aspect;
+    const cx = L.w / 2, cy = (L.h + this.roofH) / 2 - .1;
+    const offY = (this.inset.top - this.inset.bottom) / 2 * this.wpp * dist;
+    const clampAxis = (v, lo, hi, c) => lo > hi ? c : Math.max(lo, Math.min(hi, v));
+    const look = new THREE.Vector3(
+      clampAxis(fx, halfW - .7, L.w + .7 - halfW, cx),
+      clampAxis(fy, halfH - .4, L.h + this.roofH - halfH, cy) + offY, 0);
     const pos = new THREE.Vector3(look.x, look.y + dist * .14, dist);
-    const k = reduced || !this.camInit ? 1 : 1 - Math.exp(-dt * (this.focusKey ? 2.4 : 5));
+    const k = reduced || !this.camInit ? 1 : 1 - Math.exp(-dt * (this.focusKey ? 2.6 : 4));
     if (!this.camInit) { this.camPos.copy(pos); this.camLook.copy(look); this.camInit = true; }
     this.camPos.lerp(pos, k); this.camLook.lerp(look, k);
     this.camera.position.copy(this.camPos);
     if (this.shake > 0 && !reduced) { this.camera.position.x += (Math.random() - .5) * this.shake; this.camera.position.y += (Math.random() - .5) * this.shake; this.shake *= Math.exp(-dt * 12); }
-    // gentle breathing of the camera so the diorama feels alive
-    if (!reduced) this.camera.position.y += Math.sin(performance.now() / 2400) * .03;
+    if (!reduced) this.camera.position.y += Math.sin(performance.now() / 2400) * .02;
     this.camera.lookAt(this.camLook);
+    this.follow = this.zoom > .05;
   }
 
-  panBy(dx) { if (this.follow) this.pan = Math.max(-this.W, Math.min(this.W, this.pan - dx)); }
+  panBy(dx) { this.pan = Math.max(-this.W, Math.min(this.W, this.pan - dx)); }
   focus(key) { this.focusKey = key; }
 
   // ------------------------------------------------------------ state from the simulation
   setSnapshots(prev, cur, dur = 160) {
-    this.pan = 0;
+    this.pan = 0; this.introT = Math.min(this.introT || 0, 0);
     this.prev = prev; this.cur = cur; this.t0 = performance.now(); this.dur = this.opts.reducedMotion ? 60 : dur;
     this._diff(prev, cur);
   }
@@ -168,6 +183,11 @@ export class Renderer3D {
       if (e.t === 'door-open' || e.t === 'door-close') L.doors.forEach((d, i) => { if (after.doorsOpen[i] !== before.doorsOpen[i]) { P.emit('dust', tx(d.x), ty(d.y) + .05, .2, 14, { spread: .8, floor: ty(d.y) }); if (e.t === 'door-close') this.shake = Math.max(this.shake, .05); } });
       if (e.t === 'lever') L.levers.forEach((l, i) => { if (after.levers[i] !== before.levers[i]) P.emit('spark', tx(l.x), ty(l.y) + .5, .1, 10, { spread: .2 }); });
       if (e.t === 'push') this.level.objs.boxes.forEach((b, i) => { const a = after.boxes[i], q = before.boxes[i]; if (a.x !== q.x) { b.tilt.v += (a.x - q.x) * -4; P.emit('dust', tx(a.x), ty(a.y) + .05, .2, 8, { spread: .6, floor: ty(a.y) }); } });
+      if (e.t === 'memory') {
+        L.orbs.forEach(o => P.emit('blue', tx(o.x), ty(o.y) + .5, 0, 90, { spread: .3 }));
+        this.flash = .8; this.shake = Math.max(this.shake, .05);
+        L.ghosts.forEach((g, i) => { if (after.gsolid[i]) P.emit('blue', tx(g.x), ty(g.y) + .5, .3, 18, { spread: .9, spreadY: .9 }); else P.emit('bigdust', tx(g.x), ty(g.y) + .6, .3, 22, { spread: .9, spreadY: .6 }); });
+      }
       if (e.t === 'fragment' && L.fragment) { P.emit('gold', tx(L.fragment.x), ty(L.fragment.y) + .5, 0, 70, { spread: .3 }); this.flash = .6; }
       if (e.t === 'win') { const c = this.chars.get('p'); c && c.ch.cheer(); P.emit('gold', tx(pl.x), ty(pl.y) + .7, .2, 50, { spread: .6 }); }
       if (e.t === 'bump' && e.who === 'player') this.shake = Math.max(this.shake, .02);
@@ -232,6 +252,8 @@ export class Renderer3D {
     L.plates.forEach((p, i) => lv.objs.plates[i].down = cur.platesDown[i]);
     L.doors.forEach((d, i) => lv.objs.doors[i].open = cur.doorsOpen[i]);
     L.levers.forEach((l, i) => lv.objs.levers[i].on = cur.levers[i]);
+    lv.objs.ghosts.forEach((g, i) => g.solid = cur.gsolid[i]);
+    lv.objs.orbs.forEach(o => o.taken = cur.memory);
     if (lv.objs.fragment) { const taken = cur.fragmentTaken; lv.objs.fragment.taken = taken; lv.objs.fragment.g.visible = !taken; }
     // boxes, interpolated; falling uses gravity-like easing
     cur.boxes.forEach((b, i) => {
@@ -293,6 +315,7 @@ export class Renderer3D {
       const n = Math.floor(this._emitT * e.rate) - Math.floor((this._emitT - dt) * e.rate);
       for (let i = 0; i < n; i++) {
         if (e.area) { const [x, y, w, h] = e.area; this.particles.emit(e.type, x + Math.random() * w, y + Math.random() * h, (Math.random() - .5) * .9, 1, { up: .2 }); }
+        else if (e.orb) { if (!this.cur?.memory) this.particles.emit('blue', e.x, e.y, e.z, 1, { spread: .5, spreadY: .5, up: .1 }); }
         else this.particles.emit(e.type, e.x, e.y, e.z, 1, { spread: .2, up: 1 });
       }
     }
