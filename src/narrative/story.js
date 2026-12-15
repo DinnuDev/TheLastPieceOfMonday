@@ -122,6 +122,73 @@ export const SCENES = {
       { who: 'narrator', text: 'End of Chapter One — The Morning That Wouldn\'t End.' },
     ],
   },
+
+  // ---------------- Chapter 2 — The House of Forgotten Hours
+  'c2-01:start': { lines: [
+    { who: 'narrator', text: 'Chapter Two — The House of Forgotten Hours.' },
+    { who: 'narrator', text: 'Eli runs home. It is 7:42 again. The house is exactly as he left it, except for a hallway that was never there.' },
+    { who: 'eli', text: 'We don\'t have an upstairs hall. We have a cupboard and a fuse box.' },
+    { who: 'watch', text: 'Forgotten rooms keep their doors shut. Remember them, and they open.' },
+    { who: 'eli', text: 'Remember them how? I don\'t remember them. That\'s the whole point of forgetting.' },
+  ] },
+  'c2-01:end': { lines: [
+    { who: 'eli', text: 'It was a memory. I picked up a memory and the floor just… believed me.' },
+  ] },
+  'c2-02:start': { lines: [
+    { who: 'narrator', text: 'Some things in this house are only here because nobody has looked at them properly.' },
+    { who: 'watch', text: 'What you remember becomes solid. What was only pretend lets go.' },
+  ] },
+  'c2-02:end': { lines: [
+    { who: 'eli', text: 'Note to self: remembering things can drop you through the floor. Very on brand.' },
+  ] },
+  'c2-03:start': { lines: [
+    { who: 'narrator', text: 'A door at the end of the new hall. Brass plate, painted green. Dad\'s study used to have a green door. Dad\'s study used to be the box room.' },
+    { who: 'eli', text: 'My echo walks where I walked. But the floor only exists if I remember, right now, in this morning.' },
+    { who: 'eli', text: 'So the me from five seconds ago is relying on the me from now. Great. No pressure.' },
+  ] },
+  'c2-04:end': { lines: [
+    { who: 'eli', text: 'Remember too early and I drop me. Remember too late and I drop me. I\'m starting to see why Mom writes everything down.' },
+  ] },
+  'c2-05:start': { lines: [
+    { who: 'narrator', text: 'The study. Cardboard boxes stacked to the ceiling, each one labelled in Dad\'s handwriting: FAIRMOUTH. BOOKS. FAIRMOUTH. KITCHEN. ELI?' },
+    { who: 'eli', text: '"Eli, question mark." Like he wasn\'t sure whether I was coming.' },
+    { who: 'eli', text: '…I wasn\'t.' },
+  ] },
+  'c2-06:end': { lines: [
+    { who: 'narrator', text: 'On the desk, a calendar. Every Monday has been crossed off since spring. One Monday is circled twice, in red.' },
+    { who: 'eli', text: 'Seven forty-two. He wrote the train time on every page.' },
+  ] },
+  'c2-07:start': { lines: [
+    { who: 'narrator', text: 'The attic hatch hangs open. The ladder is real. The walkway above it is drawn in pencil.' },
+  ] },
+  'c2-08:start': { lines: [
+    { who: 'narrator', text: 'Under the study, a cellar Eli has never been down to. A crate, a plate, and a floor that comes and goes.' },
+    { who: 'eli', text: 'Every room in this house is a puzzle. Did Dad build the house or did the house build Dad?' },
+  ] },
+  'c2-09:start': { lines: [
+    { who: 'felix', text: 'Eli! Your front door was open. Your front door is never open. Also your house has an upstairs now?' },
+    { who: 'eli', text: 'Felix, stop! Don\'t step on the landing. It isn\'t—' },
+    { who: 'felix', text: 'Isn\'t what? I\'ve got the notebook. I\'m coming across. Page twenty says you\'re about to need me.' },
+    { who: 'eli', text: 'Then I\'d better remember fast.' },
+  ] },
+  'c2-09:end': { lines: [
+    { who: 'felix', text: 'Huh. The notebook says I fell here last time. Thanks for not letting me fall.' },
+    { who: 'felix', text: 'Eli… page fourteen is blank now. Mrs. Pruett\'s page. I can\'t remember what I wrote.' },
+    { who: 'eli', text: 'Then we\'ll remember it for you. Come on.' },
+  ] },
+  'c2-10:start': { lines: [
+    { who: 'narrator', text: 'The last locked part of the study. Behind it, Dad\'s desk, and something on it that glows.' },
+    { who: 'watch', text: 'Remember all at once, and everything changes at once. Choose the moment.' },
+  ] },
+  'c2-10:end': { lines: [
+    { who: 'narrator', text: 'On the desk: a sealed envelope addressed to Eli in Dad\'s handwriting, and a single jigsaw piece, the colour of the station roof.' },
+    { who: 'eli', text: 'The missing piece. He had it the whole time.' },
+    { who: 'eli', text: 'No. It\'s not the right shape. It\'s close. It\'s not it.' },
+    { who: 'narrator', text: 'Outside the study window, a streetlamp goes dark. Then the next one. Then the one at the end of Larkspur Lane.' },
+    { who: 'felix', text: 'He\'s coming this way. The tall one. With the pole.' },
+    { who: 'eli', text: 'Then we\'re leaving. Bring the notebook. I\'ll bring the letter.' },
+    { who: 'narrator', text: 'End of Chapter Two — The House of Forgotten Hours.' },
+  ] },
 };
 
 // Memory fragments: optional pieces of the past, found in the world.
@@ -129,6 +196,9 @@ export const FRAGMENTS = {
   'c1-01': { title: 'A burnt-edged photograph', text: 'Dad and me on the station bench. He\'s laughing at something. I\'m looking at my shoes. I don\'t remember what was funny. I don\'t remember being there.' },
   'c1-04': { title: 'A pencil mark on the door frame', text: '"Eli, age 9." "Eli, age 12." "Eli, age 15 — taller than the cat." The last line is in Dad\'s writing. The one below it, in Mom\'s, is rubbed out.' },
   'c1-10': { title: 'A train ticket, unused', text: 'Larkhollow → Fairmouth. Monday, 7:42. Two passengers. One seat was never sat in.' },
+  'c2-02': { title: 'A drawing on the hall wall', text: 'Two stick figures and a train, in crayon, at knee height. Under it, in my handwriting from about age six: "ME AND DAD GOING EVERYWHERE."' },
+  'c2-07': { title: 'A shoebox in the attic', text: 'Every postcard Dad sent from Fairmouth, unopened, rubber-banded together. Mom must have kept them up here. Or I put them here. I don\'t remember which, and that\'s the problem.' },
 };
 
-export const CHAPTER_END_TEXT = 'Chapter Two — The House of Forgotten Hours — is still being written.';
+export const CHAPTER_END_TEXT = 'Chapter Three — The Streets That Remember — is still being written.';
+export const CHAPTER_TRANSITION = { 1: 'Chapter Two — The House of Forgotten Hours — begins.' };
