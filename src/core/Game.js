@@ -4,13 +4,17 @@ import { validateLevel } from '../levels/LevelValidator.js';
 import { parseLevel } from '../gameplay/Simulation.js';
 import { Timeline } from '../gameplay/Timeline.js';
 import { Renderer } from '../engine/Renderer.js';
+import { Renderer3D } from '../engine3d/Renderer3D.js';
+import { Portraits } from '../engine3d/Portraits.js';
+import { manager as textureManager } from '../engine3d/Materials.js';
+import { T_LADDER, solidAt } from '../gameplay/Simulation.js';
 import { SaveManager } from '../systems/SaveManager.js';
 import { AudioManager } from '../systems/AudioManager.js';
 import { InputManager } from '../systems/InputManager.js';
 import { AchievementManager } from '../systems/AchievementManager.js';
 import { DialogueManager } from '../narrative/DialogueManager.js';
 import { SCENES, FRAGMENTS, CHAPTER_END_TEXT } from '../narrative/story.js';
-import { Screens, esc } from '../ui/Screens.js';
+import { Screens, esc, keyName } from '../ui/Screens.js';
 
 const $ = id => document.getElementById(id);
 const LEVELS = CHAPTER_1.levels;
@@ -21,9 +25,12 @@ export class Game {
     this.save = new SaveManager();
     await this.save.init();
     this.audio = new AudioManager();
-    this.renderer = new Renderer($('view'));
+    // 3D when the device supports WebGL; the hand-drawn 2D renderer is the fallback.
+    try { this.renderer = new Renderer3D($('view')); this.is3D = true; }
+    catch (e) { console.warn('3D unavailable, using 2D renderer:', e.message); this.renderer = new Renderer($('view')); this.is3D = false; }
+    document.body.classList.toggle('is3d', this.is3D);
     this.screens = new Screens(this);
-    this.dialogue = new DialogueManager(this.audio);
+    this.dialogue = new DialogueManager(this.audio, { renderer: this.renderer, portraits3d: this.is3D ? { Portraits } : null });
     this.achievements = new AchievementManager(this.save, a => { this.audio.sfx('achievement'); this.screens.toast(`Achievement: <b>${esc(a.title)}</b><br>${esc(a.desc)}`); });
     const handler = (act, src) => this.onAction(act, src);
     handler.gameplayFocus = () => this.mode === 'play';
@@ -48,8 +55,9 @@ export class Game {
 
     // Drag the scene sideways to look around when the camera is following Eli.
     const view = $('view'); let drag = null;
-    view.addEventListener('pointerdown', e => { drag = { x: e.clientX }; });
-    window.addEventListener('pointermove', e => { if (!drag || this.mode !== 'play') return; this.renderer.panBy(e.clientX - drag.x); drag.x = e.clientX; });
+    const axis = e => this.rotated ? e.clientY : e.clientX;
+    view.addEventListener('pointerdown', e => { drag = { x: axis(e) }; this.wake(); });
+    window.addEventListener('pointermove', e => { if (!drag || this.mode !== 'play') return; this.renderer.panBy(axis(e) - drag.x); drag.x = axis(e); });
     window.addEventListener('pointerup', () => { drag = null; });
     $('loading').remove();
     this.layout();
@@ -77,27 +85,75 @@ export class Game {
 
   layout() {
     const vw = window.innerWidth, vh = window.innerHeight;
-    const portrait = vh > vw * 1.05;
     const s = this.save.data.settings;
     const touch = s.touchControls === 'on' || (s.touchControls === 'auto' && (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window));
-    document.body.classList.toggle('portrait', portrait);
-    document.body.classList.toggle('landscape', !portrait);
+    // The game is always landscape. A phone held upright gets the whole UI turned a quarter, with no prompt.
+    this.rotated = touch && vh > vw;
+    document.documentElement.style.setProperty('--vw', vw + 'px');
+    document.documentElement.style.setProperty('--vh', vh + 'px');
+    document.body.classList.toggle('rotated', this.rotated);
+    document.body.classList.toggle('portrait', false);
+    document.body.classList.toggle('landscape', true);
     document.body.classList.toggle('touch', touch);
+    this.touch = touch;
     const playing = this.mode === 'play' || this.mode === 'dialogue' && this.level;
     $('pad').hidden = !(touch && playing && this.view.mode !== 'vignette');
-    $('keybar').hidden = !(!touch && playing && this.view.mode !== 'vignette' && vh > 500);
+    const lh = this.rotated ? vw : vh;
+    $('keybar').hidden = !(!touch && playing && this.view.mode !== 'vignette' && lh > 420);
     const stage = $('stage');
-    const r = stage.getBoundingClientRect();
+    const w = stage.clientWidth, h = stage.clientHeight;
     const hud = $('hud');
-    const top = hud.hidden ? 0 : hud.getBoundingClientRect().height + 8;
-    const bottom = (touch && !portrait && !$('pad').hidden) ? 48 : 0;
-    const dlg = (this.mode === 'dialogue' && !$('dialogue').hidden) ? Math.min($('dialogue').getBoundingClientRect().height, r.height * .45) : 0;
-    this.renderer.resize(r.width, r.height, { top, bottom: Math.max(bottom, dlg * .8), left: 0, right: 0 });
+    const top = hud.hidden ? 0 : hud.offsetHeight + 10;
+    const bottom = (touch && !$('pad').hidden) ? 40 : 0;
+    const dlg = (this.mode === 'dialogue' && !$('dialogue').hidden) ? Math.min($('dialogue').offsetHeight, h * .45) : 0;
+    this.renderer.resize(w, h, { top, bottom: Math.max(bottom, dlg * .85), left: 0, right: 0 });
     if (this.mode === 'map') this.screens.renderMap();
+  }
+
+  /** On phones, ask the browser for full-screen landscape on the first tap (no prompt; silently ignored where unsupported). */
+  tryLandscape() {
+    if (!this.touch || this._triedLandscape) return;
+    this._triedLandscape = true;
+    const el = document.documentElement;
+    const lock = () => { try { screen.orientation?.lock?.('landscape').catch(() => {}); } catch {} };
+    if (matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches) return lock();
+    try { const p = el.requestFullscreen?.({ navigationUI: 'hide' }); p && p.then(lock).catch(() => {}); } catch {}
+  }
+
+  /** Show only the controls that do something right now; fade them when idle. */
+  updateControls() {
+    if (!this.tl || !this.L) return;
+    const S = this.tl.state, L = this.L, p = S.actors.at(-1);
+    const tile = (x, y) => (x < 0 || y < 0 || x >= L.w || y >= L.h) ? 1 : L.tiles[y * L.w + x];
+    const canUp = tile(p.x, p.y) === T_LADDER && !solidAt(L, S, p.x, p.y - 1);
+    const canDown = (tile(p.x, p.y + 1) === T_LADDER || tile(p.x, p.y) === T_LADDER) && !solidAt(L, S, p.x, p.y + 1);
+    const onLever = L.levers.some(l => l.x === p.x && l.y === p.y);
+    const canRewind = L.maxEchoes > 0 && this.tl.current.length > 0 && this.tl.echoes.length < L.maxEchoes;
+    const canUndo = this.tl.current.length > 0 || this.tl.echoes.length > 0;
+    const waitUseful = L.maxEchoes > 0 || L.npcs.length > 0;
+    const vis = { U: canUp, D: canDown, I: onLever, rewind: canRewind, undo: canUndo, W: waitUseful, L: true, R: true };
+    $('pad').querySelectorAll('[data-act]').forEach(b => b.classList.toggle('off', !vis[b.dataset.act]));
+    $('pad').querySelector('[data-act=I]').classList.toggle('hot', onLever);
+    $('keybar').querySelectorAll('[data-k]').forEach(sp => sp.classList.toggle('off', vis[sp.dataset.k] === false));
+    // a floating prompt above Eli when there is something to use or climb
+    const pr = $('prompt');
+    const k = key => (this.save.data.settings.keys[key] || [])[0];
+    const label = onLever ? (this.touch ? 'Use the lever' : `<kbd>${keyName(k('I'))}</kbd> pull the lever`) : (canUp || canDown) && !this.promptedLadder ? (this.touch ? 'Climb ▲ ▼' : `<kbd>${keyName(k('U'))}</kbd><kbd>${keyName(k('D'))}</kbd> climb`) : '';
+    if (label && this.renderer.tileScreen && this.mode === 'play') {
+      const sp = this.renderer.tileScreen(p.x, p.y, 1.25);
+      pr.innerHTML = label; pr.hidden = false; pr.style.left = sp.x + 'px'; pr.style.top = sp.y + 'px';
+      if (canUp || canDown) clearTimeout(this._ladderT), this._ladderT = setTimeout(() => { if (this.index > 1) this.promptedLadder = true; }, 4000);
+    } else pr.hidden = true;
+  }
+
+  wake() {
+    const pad = $('pad'); pad.classList.remove('idle');
+    clearTimeout(this._idleT); this._idleT = setTimeout(() => pad.classList.add('idle'), 4500);
   }
 
   // ---------- screens ----------
   toMenu() {
+    if (this.updateReady) return this.applyUpdate();
     this.mode = 'menu';
     this.level = null;
     $('hud').hidden = true;
@@ -120,6 +176,17 @@ export class Game {
 
   _wireUI() {
     const sfx = () => this.audio.sfx('ui');
+    ['m-continue', 'm-new', 'm-chapters'].forEach(id => $(id).addEventListener('pointerdown', () => this.tryLandscape()));
+    this._wireInstall();
+    // dialogue shortcuts
+    window.addEventListener('keydown', e => {
+      if (this.mode !== 'dialogue' || e.repeat) return;
+      if (e.code === 'KeyA') { e.preventDefault(); e.stopPropagation(); this.dialogue.toggleAuto(); }
+      if (e.code === 'KeyL') { e.preventDefault(); e.stopPropagation(); this.dialogue.toggleLog(); }
+    }, true);
+    // texture loading progress for the first visit
+    const bar = document.createElement('div'); bar.className = 'loadbar'; bar.hidden = true; bar.innerHTML = '<i></i>'; $('stage').appendChild(bar);
+    textureManager.onProgress = (url, done, total) => { bar.hidden = done >= total; bar.firstChild.style.width = (done / total * 100) + '%'; };
     $('m-continue').onclick = () => { sfx(); this.continueGame(); };
     $('m-new').onclick = () => { sfx(); this.save.hasProgress ? this.screens.confirm('Start a new game?', 'This erases your current progress and memories found. Settings are kept.', () => this.newGame()) : this.newGame(); };
     $('m-chapters').onclick = () => { sfx(); this.back = 'menu'; this.openMap(); };
@@ -141,6 +208,36 @@ export class Game {
     document.querySelectorAll('[data-back]').forEach(b => b.onclick = () => this.goBack());
   }
 
+  _wireInstall() {
+    const btn = $('m-install');
+    const standalone = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone;
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (standalone) return;
+    window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); this.installEvt = e; btn.hidden = false; });
+    window.addEventListener('appinstalled', () => { btn.hidden = true; this.screens.toast('Installed. You can open it from your home screen or app list.'); });
+    if (ios) btn.hidden = false;
+    btn.onclick = async () => {
+      this.audio.sfx('ui');
+      if (this.installEvt) { this.installEvt.prompt(); const r = await this.installEvt.userChoice.catch(() => null); if (r && r.outcome === 'accepted') btn.hidden = true; this.installEvt = null; return; }
+      $('installhelp-body').innerHTML = ios
+        ? '<ol><li>Tap the <b>Share</b> button in Safari.</li><li>Choose <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>.</li></ol>'
+        : '<p>Open this page in Chrome, Edge, Samsung Internet or Safari, then choose <b>Install app</b> or <b>Add to Home Screen</b> from the browser menu.</p>';
+      this.subBack = 'menu'; this.mode = 'installhelp'; this.screens.show('installhelp');
+    };
+  }
+
+  /** Called when a new version has been downloaded in the background. */
+  onUpdateReady() {
+    this.updateReady = true;
+    if (['menu', 'map', 'done'].includes(this.mode)) return this.applyUpdate();
+    if (!this._updNote) { this._updNote = true; this.screens.toast('A new version is ready. It will load after this room.'); }
+  }
+  applyUpdate() {
+    this.persistProgress(); this.save.save(true);
+    const b = document.createElement('div'); b.className = 'update-banner'; b.textContent = 'Updating…'; $('root').appendChild(b);
+    setTimeout(() => location.reload(), 350);
+  }
+
   openSub(id, back) {
     this.subBack = back;
     if (id === 'settings') this.screens.renderSettings();
@@ -150,7 +247,7 @@ export class Game {
 
   goBack() {
     this.audio.sfx('ui');
-    if (this.mode === 'settings' || this.mode === 'controls' || this.mode === 'credits') {
+    if (['settings', 'controls', 'credits', 'installhelp'].includes(this.mode)) {
       if (this.subBack === 'pause') { this.mode = 'pause'; this.screens.show('pause'); }
       else this.toMenu();
       return;
@@ -190,6 +287,8 @@ export class Game {
     this.renderer.snapTo(this.tl.history.at(-1));
     this.screens.hud(this.def, index, this.tl);
     this.updateForecast();
+    this.promptedLadder = index > 1;
+    this.updateControls(); this.wake();
     this.save.data.currentLevel = id; this.save.save();
     this.screens.hideAll();
     this.audio.playMusic('c1');
@@ -236,6 +335,7 @@ export class Game {
 
   afterChange() {
     this.screens.hudTick(this.tl);
+    this.updateControls();
     this.updateForecast();
     this.persistProgress();
   }
@@ -259,6 +359,7 @@ export class Game {
 
   // ---------- input ----------
   onAction(act, src) {
+    this.wake();
     if (this.mode === 'dialogue') {
       if (['I', 'W', 'R', 'D', 'confirm'].includes(act) && src !== 'repeat') this.dialogue.advance();
       else if (act === 'pause') this.dialogue.finish();
@@ -302,6 +403,7 @@ export class Game {
     const events = this.tl.act(a);
     const after = this.tl.history.at(-1);
     this.renderer.setSnapshots(before, after, STEP_MS);
+    this.renderer.fx && this.renderer.fx(events, before, after);
     this.save.data.stats.steps++;
     const p = after.actors.at(-1), q = before.actors.at(-1);
     if (p.y > q.y && !p.climb) this.audio.sfx('land');
@@ -391,6 +493,7 @@ export class Game {
 
   nextAfterDone() {
     this.audio.sfx('ui');
+    if (this.updateReady) { const next = LEVELS[this.index + 1]; if (next) this.save.data.currentLevel = next.id; return this.applyUpdate(); }
     const next = LEVELS[this.index + 1];
     if (next) return this.startLevel(next.id);
     // end of the vertical slice
@@ -407,5 +510,7 @@ export class Game {
     }
     const view = this.view.mode === 'vignette' ? this.view : { mode: 'play', forecast: this.mode === 'play' || this.mode === 'pause' ? this.forecast : null };
     this.renderer.render(now, view);
+    if (this.mode === 'play' && !$('prompt').hidden && this.renderer.tileScreen) { const p = this.tl.state.actors.at(-1), sp = this.renderer.tileScreen(p.x, p.y, 1.25); $('prompt').style.left = sp.x + 'px'; $('prompt').style.top = sp.y + 'px'; }
+    if (this.mode !== 'play') $('prompt').hidden = true;
   }
 }
