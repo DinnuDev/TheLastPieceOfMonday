@@ -198,6 +198,14 @@ export class Renderer {
     drawExit(g, L.exit.x, L.exit.y, t, still);
     L.doors.forEach((d, i) => { const target = cur.doorsOpen[i] ? 1 : 0; this.doorOpen[i] += (target - this.doorOpen[i]) * (still ? 1 : .22); drawDoor(g, d.x, d.y, this.doorOpen[i], d.ch, d.inv, rng(i + 9)); });
     if (L.fragment && !cur.fragmentTaken) drawFragment(g, L.fragment.x, L.fragment.y, t, still);
+    (L.ghosts || []).forEach((gt, i) => {
+      const solid = cur.gsolid && cur.gsolid[i];
+      g.save(); g.beginPath(); g.rect(gt.x * TS + 2, gt.y * TS + 2, TS - 4, TS - 4);
+      if (solid) { g.fillStyle = gt.kind === '~' ? '#7f9cc0' : '#c9b28e'; g.fill(); g.strokeStyle = INK; g.lineWidth = 2.2; g.stroke(); }
+      else { g.setLineDash([5, 4]); g.strokeStyle = gt.kind === '~' ? '#2c5a8c' : '#8a6a3a'; g.lineWidth = 2; g.stroke(); }
+      g.restore();
+    });
+    if (!cur.memory) (L.orbs || []).forEach(o => { const cx = (o.x + .5) * TS, cy = (o.y + .5) * TS + (still ? 0 : Math.sin(t * 2.4) * 3); g.save(); g.globalAlpha = .35; g.fillStyle = '#9cc8ff'; g.beginPath(); g.arc(cx, cy, 15, 0, 6.29); g.fill(); g.restore(); g.beginPath(); g.arc(cx, cy, 8, 0, 6.29); g.fillStyle = '#dff0ff'; g.fill(); g.strokeStyle = '#2c5a8c'; g.lineWidth = 2; g.stroke(); });
 
     // echo path preview (assistance option)
     if (view.forecast && !this.rewinding) this._forecast(g, view.forecast);
