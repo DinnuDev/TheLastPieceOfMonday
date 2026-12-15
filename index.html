@@ -3,9 +3,15 @@
 <head>
 <meta charset="utf-8">
 <title>The Last Piece of Monday</title>
-<meta name="claude:search" content="A story-driven 2D puzzle adventure in a hand-drawn storybook style. You play Eli, a teenager stuck in a Monday morning that keeps resetting at 7:42, and you solve rooms by recording your moves, rewinding time and cooperating with your own past selves. Chapter 1 is playable with ten levels, dialogue, memory fragments, saving and touch controls. Similar to time-loop and echo puzzle games.">
+<meta name="claude:search" content="A story-driven puzzle adventure rendered as a lit 3D diorama with cartoon characters and realistic textures. You play Eli, a teenager stuck in a Monday morning that keeps resetting at 7:42, and you solve rooms by recording your moves, rewinding time and cooperating with your own past selves. Chapter 1 is playable with ten levels, dialogue, memory fragments, saving and touch controls. Similar to time-loop and echo puzzle games.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#2a2119">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Monday">
+<meta name="screen-orientation" content="landscape">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
 <meta name="description" content="A story-driven time-echo puzzle adventure. Record, rewind, and work with your past selves to find the missing piece of Monday.">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
@@ -15,6 +21,7 @@
 <link rel="stylesheet" href="styles/game.css">
 </head>
 <body>
+<div id="root">
 <div id="app">
   <main id="stage" aria-label="Game">
     <canvas id="view" aria-hidden="true"></canvas>
@@ -41,6 +48,8 @@
       </div>
     </header>
     <div id="hint-slip" class="slip" hidden role="status"></div>
+    <div id="prompt" class="prompt" hidden aria-hidden="true"></div>
+    <div id="letterbox" aria-hidden="true"><i></i><i></i></div>
     <div id="toasts" aria-live="polite"></div>
     <p id="sr-status" class="sr-only" aria-live="polite"></p>
   </main>
@@ -55,12 +64,12 @@
     <div class="pad-act">
       <button data-act="undo" class="pb small" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 7L5 11l4 4"/><path d="M5 11h9a5 5 0 0 1 0 10h-3"/></svg><span>Undo</span></button>
       <button data-act="W" class="pb small" aria-label="Wait one tick"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7"/><path d="M12 9v4M10 3h4"/></svg><span>Wait</span></button>
-      <button data-act="I" class="pb small" aria-label="Use"><svg viewBox="0 0 24 24"><path d="M8 13V6a1.5 1.5 0 0 1 3 0v6M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a5 5 0 0 1-4-2l-3-4a1.5 1.5 0 0 1 2.3-2L8 14"/></svg><span>Use</span></button>
+      <button data-act="I" class="pb small use" aria-label="Use"><svg viewBox="0 0 24 24"><path d="M8 13V6a1.5 1.5 0 0 1 3 0v6M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a5 5 0 0 1-4-2l-3-4a1.5 1.5 0 0 1 2.3-2L8 14"/></svg><span>Use</span></button>
       <button data-act="rewind" class="pb big rewind" aria-label="Rewind: wind the watch"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l-2.5 2M10 2h4M4 6L2.5 4.5"/><path d="M3 13a9 9 0 0 1 2-5.6"/></svg><span>Rewind</span></button>
     </div>
   </nav>
   <div id="keybar" hidden>
-    <span><kbd>←</kbd><kbd>→</kbd> walk</span><span><kbd>↑</kbd><kbd>↓</kbd> climb</span><span><kbd>Space</kbd> wait</span><span><kbd>E</kbd> use</span><span><kbd>R</kbd> rewind</span><span><kbd>Z</kbd> undo</span><span><kbd>T</kbd> restart</span><span><kbd>H</kbd> hint</span>
+    <span><kbd>←</kbd><kbd>→</kbd> walk</span><span data-k="U"><kbd>↑</kbd><kbd>↓</kbd> climb</span><span data-k="W"><kbd>Space</kbd> wait</span><span data-k="I"><kbd>E</kbd> use</span><span data-k="rewind"><kbd>R</kbd> rewind</span><span data-k="undo"><kbd>Z</kbd> undo</span><span><kbd>T</kbd> restart</span><span><kbd>H</kbd> hint</span>
   </div>
 </div>
 
@@ -76,6 +85,7 @@
     <button id="m-chapters" class="btn">Chapters</button>
     <button id="m-settings" class="btn">Settings</button>
     <button id="m-credits" class="btn">Credits</button>
+    <button id="m-install" class="btn ghost install" hidden>Install the app</button>
   </div>
   <p id="m-note" class="menu-note"></p>
 </section>
@@ -171,15 +181,22 @@
 <!-- Dialogue -->
 <section id="dialogue" class="dialogue" hidden aria-live="polite">
   <div class="dlg-box">
-    <canvas id="dlg-portrait" width="160" height="160" aria-hidden="true"></canvas>
+    <span class="dlg-tail" hidden></span>
+    <div class="dlg-face"><canvas id="dlg-portrait3d" aria-hidden="true"></canvas><canvas id="dlg-portrait" width="160" height="160" aria-hidden="true" hidden></canvas></div>
     <div class="dlg-text">
       <p id="dlg-name" class="dlg-name"></p>
       <p id="dlg-line" class="dlg-line"></p>
     </div>
     <div class="dlg-actions">
-      <button class="btn ghost small" id="dlg-skip">Skip</button>
-      <button class="btn small" id="dlg-next" aria-label="Continue">Continue ▸</button>
+      <button class="chipbtn" id="dlg-logbtn" title="History (L)">History</button>
+      <button class="chipbtn" id="dlg-auto" aria-pressed="false" title="Auto-play (A)">Auto</button>
+      <button class="chipbtn" id="dlg-skip" title="Skip scene (Esc)">Skip</button>
+      <button class="btn small next" id="dlg-next" aria-label="Continue">Next <span aria-hidden="true">▸</span></button>
     </div>
+  </div>
+  <div id="dlg-log" class="dlg-log" hidden>
+    <div class="dlg-log-head"><b>Conversation so far</b><button class="chipbtn" id="dlg-logclose">Close</button></div>
+    <ol></ol>
   </div>
 </section>
 
@@ -198,6 +215,16 @@
   </div>
 </section>
 
+<!-- Install help (iOS and browsers without an install prompt) -->
+<section id="installhelp" class="screen dim" hidden aria-label="Install">
+  <div class="card">
+    <h2>Install The Last Piece of Monday</h2>
+    <div id="installhelp-body"></div>
+    <p class="muted">Once installed it opens full-screen in landscape, plays offline, and updates itself when a new version is published.</p>
+    <div class="stack-buttons"><button class="btn primary" data-back>Got it</button></div>
+  </div>
+</section>
+
 <!-- In-page confirm -->
 <section id="confirm" class="screen dim" hidden aria-label="Confirm">
   <div class="card">
@@ -210,7 +237,9 @@
   </div>
 </section>
 
+</div>
 <noscript><p style="color:#fff;padding:2rem">This game needs JavaScript.</p></noscript>
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }</script>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>

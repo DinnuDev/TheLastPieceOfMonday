@@ -1,12 +1,14 @@
 {
   "name": "the-last-piece-of-monday",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "A story-driven 2D time-echo puzzle adventure. Vertical slice: Chapter 1.",
+  "description": "A story-driven 3D time-echo puzzle adventure. Vertical slice: Chapter 1.",
   "scripts": {
     "test": "node tests/run-tests.mjs",
     "start": "python3 -m http.server 8080",
-    "browser-test": "python3 tests/browser_test.py"
+    "browser-test": "python3 tests/browser_test.py",
+    "build": "node tools/build-sw.mjs",
+    "textures": "python3 tools/gen_textures.py"
   }
 }

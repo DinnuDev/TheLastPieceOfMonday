@@ -1,12 +1,22 @@
-# Render Blueprint: deploys the game as a static site (no build step).
+# Render Blueprint: deploys the game as a static site.
+# The build step stamps the service worker with this commit, so installed apps update themselves.
 services:
   - type: web
     name: the-last-piece-of-monday
     runtime: static
-    buildCommand: echo "No build needed"
+    buildCommand: node tools/build-sw.mjs
     staticPublishPath: .
     headers:
       - path: /sw.js
+        name: Cache-Control
+        value: no-cache
+      - path: /index.html
+        name: Cache-Control
+        value: no-cache
+      - path: /manifest.json
+        name: Cache-Control
+        value: no-cache
+      - path: /version.json
         name: Cache-Control
         value: no-cache
       - path: /*
