@@ -65,7 +65,7 @@ with sync_playwright() as p:
 
     # play every level through the real game
     page.evaluate('() => { const g = window.__game; g.save.data.settings.reducedMotion = true; g.applySettings(); }')
-    sols = json.loads(page.evaluate("""async () => { const m = await import('./src/levels/chapter1.js'); return JSON.stringify(m.SOLUTIONS); }"""))
+    sols = json.loads(page.evaluate("""async () => { const m = await import('./src/levels/index.js'); return JSON.stringify(m.ALL_SOLUTIONS); }"""))
     ids = list(sols.keys())
     for i, lid in enumerate(ids):
         page.evaluate(f'window.__game.startLevel("{lid}")'); time.sleep(0.15)
@@ -75,24 +75,30 @@ with sync_playwright() as p:
         while page.evaluate('window.__game.mode') == 'dialogue':
             page.evaluate('window.__game.dialogue.finish()'); time.sleep(0.1)
         check(f'{lid} solved in the browser and shows the result card', r['won'] and page.is_visible('#done'), str(r))
-        if lid in ('c1-04', 'c1-08', 'c1-10'):
+        if lid in ('c1-08', 'c2-06', 'c2-10'):
             page.evaluate(f'window.__game.startLevel("{lid}", {{skipStory:true}})'); time.sleep(0.1)
             partial = sol.split('|')
             page.evaluate(SOLVE_JS, '|'.join(partial[:-1]) + ('|' if len(partial) > 1 else '') + partial[-1][:6])
             time.sleep(0.4)
             page.screenshot(path=f'{SHOTS}/04-{lid}-midway.png')
-    check('all memory fragments recorded in the save', page.evaluate('window.__game.save.data.fragments.length') == 3)
-    check('chapter achievement unlocked', 'chapter-1' in page.evaluate('window.__game.save.data.achievements'))
+    check('all memory fragments recorded in the save', page.evaluate('window.__game.save.data.fragments.length') == 5)
+    ach = page.evaluate('window.__game.save.data.achievements')
+    check('both chapter achievements unlocked', 'chapter-1' in ach and 'chapter-2' in ach, str(ach))
+    check('first memory orb achievement', 'first-memory' in ach)
 
     # save and resume a half-finished room across a reload
-    page.evaluate('window.__game.startLevel("c1-09", {skipStory:true})')
-    page.evaluate(SOLVE_JS, 'RRRUURRRRRR|RRRR')
+    page.evaluate('window.__game.startLevel("c2-04", {skipStory:true})')
+    page.evaluate(SOLVE_JS, 'LLLLLL|WWWW')
     page.evaluate('window.__game.persistProgress(); window.__game.save.save(true)'); time.sleep(0.5)
     page.reload(); page.wait_for_function('window.__game && window.__game.mode === "menu"')
     check('continue enabled after progress', not page.is_disabled('#m-continue'))
     page.click('#m-continue'); time.sleep(0.4)
     st = page.evaluate('({lvl: window.__game.level, echoes: window.__game.tl.echoes.length, tick: window.__game.tl.tick})')
-    check('half-finished room resumes with its echo and tick', st == {'lvl': 'c1-09', 'echoes': 1, 'tick': 4}, str(st))
+    check('half-finished room resumes with its echo and tick', st == {'lvl': 'c2-04', 'echoes': 1, 'tick': 4}, str(st))
+    page.keyboard.press('KeyO'); time.sleep(.3)
+    check('O toggles the overview camera', page.evaluate('window.__game.renderer.zoomLevel') == 0)
+    page.keyboard.press('KeyO'); time.sleep(.3)
+    check('O toggles back to the close camera', page.evaluate('window.__game.renderer.zoomLevel') == 1)
     page.click('#btn-pause'); time.sleep(0.3); page.screenshot(path=f'{SHOTS}/05-pause.png')
     page.click('#p-map'); time.sleep(0.4); page.screenshot(path=f'{SHOTS}/06-map-desktop.png')
     check('map lists ten rooms', page.locator('#chapter-body .node').count() == 10)

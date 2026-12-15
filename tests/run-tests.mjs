@@ -1,5 +1,6 @@
 // Automated tests for the critical systems. Run: node tests/run-tests.mjs
-import { CHAPTER_1, SOLUTIONS } from '../src/levels/chapter1.js';
+import { ALL_LEVELS, ALL_SOLUTIONS as SOLUTIONS } from '../src/levels/index.js';
+const CHAPTER_1 = { levels: ALL_LEVELS };
 import { parseLevel, createState, step, stateHash } from '../src/gameplay/Simulation.js';
 import { Timeline, runSolution } from '../src/gameplay/Timeline.js';
 import { validateLevel } from '../src/levels/LevelValidator.js';
