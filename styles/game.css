@@ -270,3 +270,5 @@ body.cinematic #letterbox i { transform: none; }
 .loadbar { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); width: min(60%, 360px); height: 6px; border-radius: 6px; background: rgba(42, 33, 25, .25); overflow: hidden; z-index: 2; }
 .loadbar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
 .dlg-box.narrator .btn.next { color: var(--ink); background: #f7ecd6; }
+.icon-btn[aria-pressed=true] { background: var(--accent); }
+.icon-btn[aria-pressed=true] svg { stroke: #fff; }
