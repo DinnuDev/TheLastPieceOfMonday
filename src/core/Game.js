@@ -1,5 +1,5 @@
 // Game: owns the loop, the current level and timeline, and moves between screens.
-import { CHAPTER_1 } from '../levels/chapter1.js';
+import { ALL_LEVELS, chapterOf } from '../levels/index.js';
 import { validateLevel } from '../levels/LevelValidator.js';
 import { parseLevel } from '../gameplay/Simulation.js';
 import { Timeline } from '../gameplay/Timeline.js';
@@ -17,7 +17,7 @@ import { SCENES, FRAGMENTS, CHAPTER_END_TEXT } from '../narrative/story.js';
 import { Screens, esc, keyName } from '../ui/Screens.js';
 
 const $ = id => document.getElementById(id);
-const LEVELS = CHAPTER_1.levels;
+const LEVELS = ALL_LEVELS;
 const STEP_MS = 150;
 
 export class Game {
@@ -168,6 +168,7 @@ export class Game {
   }
 
   openMap() {
+    const cur = chapterOf(this.level || this.save.data.currentLevel); if (cur) this.screens.selectedChapter = cur.number;
     this.mode = 'map'; $('hud').hidden = true;
     this.view = { mode: 'vignette', vignette: 'town' };
     this.screens.renderMap(); this.screens.show('map');
@@ -194,6 +195,15 @@ export class Game {
     $('m-credits').onclick = () => { sfx(); this.openSub('credits', 'menu'); };
     $('btn-pause').onclick = () => this.pause();
     $('btn-hint').onclick = () => this.showHint();
+    $('btn-view').onclick = () => this.toggleOverview();
+    // mouse wheel and two-finger pinch zoom between the whole room and close on Eli
+    const view = $('view');
+    view.addEventListener('wheel', e => { if (this.mode !== 'play' || !this.renderer.setZoom) return; e.preventDefault(); this.renderer.setZoom(this.renderer.zoomLevel - e.deltaY * .0015); this._syncViewBtn(); }, { passive: false });
+    const touches = new Map(); let pinch0 = null, zoom0 = 1;
+    view.addEventListener('pointerdown', e => { touches.set(e.pointerId, e); if (touches.size === 2) { const [a, b] = [...touches.values()]; pinch0 = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); zoom0 = this.renderer.zoomLevel ?? 1; } });
+    view.addEventListener('pointermove', e => { if (!touches.has(e.pointerId)) return; touches.set(e.pointerId, e); if (touches.size === 2 && pinch0 && this.renderer.setZoom) { const [a, b] = [...touches.values()]; const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); this.renderer.setZoom(zoom0 + (d - pinch0) / 250); this._syncViewBtn(); } });
+    const up = e => { touches.delete(e.pointerId); if (touches.size < 2) pinch0 = null; };
+    view.addEventListener('pointerup', up); view.addEventListener('pointercancel', up);
     $('hint-slip').onclick = () => { $('hint-slip').hidden = true; };
     $('p-resume').onclick = () => this.resume();
     $('p-restart').onclick = () => { this.resume(); this.restartLevel(); };
@@ -284,6 +294,7 @@ export class Game {
     this.level = id; this.hintsShown = 0; this.usedUndo = false;
     $('hint-slip').hidden = true;
     this.renderer.setLevel(this.L, this.def);
+    if (this.renderer.setZoom) { this.renderer.setZoom(this.save.data.settings.camera ?? 1); this._syncViewBtn(); }
     this.renderer.snapTo(this.tl.history.at(-1));
     this.screens.hud(this.def, index, this.tl);
     this.updateForecast();
@@ -368,6 +379,7 @@ export class Game {
     if (this.mode === 'play') {
       if (act === 'pause') return this.pause();
       if (act === 'hint') return this.showHint();
+      if (act === 'overview') return src === 'repeat' ? null : this.toggleOverview();
       if (this.renderer.rewinding) return;
       if (act === 'rewind') return src === 'repeat' ? null : this.doRewind();
       if (act === 'undo') return this.doUndo();
@@ -411,6 +423,7 @@ export class Game {
     else if (p.x !== q.x) this.audio.sfx('step');
     for (const e of events) {
       if (e.t === 'bump' && e.who === 'player') this.audio.sfx('bump');
+      else if (e.t === 'memory') { this.audio.sfx('memory'); this.achievements.unlock('first-memory'); this.screens.status('Eli remembers. The pencil-drawn floors become real, and the faded ones let go.'); }
       else if (e.t === 'fragment') { this.audio.sfx('fragment'); this.screens.toast(`You found a memory: <b>${esc(FRAGMENTS[this.level]?.title || 'a memory')}</b>`); this.achievements.unlock('first-fragment'); }
       else if (e.t !== 'win' && e.t !== 'bump') this.audio.sfx(e.t);
     }
@@ -445,6 +458,15 @@ export class Game {
     this.afterChange();
   }
 
+  toggleOverview() {
+    if (!this.renderer.setZoom) return;
+    const z = (this.renderer.zoomLevel ?? 1) > .5 ? 0 : 1;
+    this.renderer.setZoom(z); this.save.data.settings.camera = z; this.save.save();
+    this._syncViewBtn();
+    this.screens.status(z ? 'Close camera on Eli.' : 'Overview of the whole room.');
+  }
+  _syncViewBtn() { const b = $('btn-view'); if (!b) return; const close = (this.renderer.zoomLevel ?? 1) > .5; b.setAttribute('aria-pressed', String(!close)); b.title = close ? 'Overview: see the whole room (O)' : 'Close camera on Eli (O)'; }
+
   showHint() {
     const h = this.def.hints;
     const n = Math.min(h.length, (this.hintsShown || 0) + 1);
@@ -478,13 +500,16 @@ export class Game {
     this.audio.sfx('win');
     if (this.L.maxEchoes && !this.usedUndo) this.achievements.unlock('no-undo');
     if (id === 'c1-08') this.achievements.unlock('pruett');
-    if (Object.keys(FRAGMENTS).every(k => d.fragments.includes(k))) this.achievements.unlock('all-fragments-c1');
-    const isLast = this.index === LEVELS.length - 1;
+    if (id === 'c2-09') this.achievements.unlock('felix');
+    const ch = chapterOf(id);
+    const chFrags = Object.keys(FRAGMENTS).filter(k => ch.levels.some(l => l.id === k));
+    if (chFrags.length && chFrags.every(k => d.fragments.includes(k))) this.achievements.unlock(`all-fragments-c${ch.number}`);
+    const isLast = ch.levels.at(-1).id === id;   // last room of its chapter
     const key = `${id}:end`;
     const scenes = SCENES[key] && !this.seen(key) ? [key] : [];
     $('hud').hidden = false;
     this.playScenes(scenes, () => {
-      if (isLast) this.achievements.unlock('chapter-1');
+      if (isLast) this.achievements.unlock(`chapter-${ch.number}`);
       this.mode = 'done'; this.view = { mode: 'play' };
       this.screens.done(this.def, this.index, result, newFragment, isLast);
       this.layout();
@@ -495,8 +520,11 @@ export class Game {
     this.audio.sfx('ui');
     if (this.updateReady) { const next = LEVELS[this.index + 1]; if (next) this.save.data.currentLevel = next.id; return this.applyUpdate(); }
     const next = LEVELS[this.index + 1];
-    if (next) return this.startLevel(next.id);
-    // end of the vertical slice
+    if (next) {
+      if (next.chapter !== this.def.chapter) this.screens.toast(`<b>${esc(chapterOf(next.id).title)}</b> — Chapter ${next.chapter} begins.`);
+      return this.startLevel(next.id);
+    }
+    // end of what has been built so far
     this.mode = 'map'; this.back = 'menu';
     this.screens.toast(esc(CHAPTER_END_TEXT));
     this.openMap();
