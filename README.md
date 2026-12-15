@@ -2,7 +2,12 @@
 
 A story-driven puzzle adventure, rendered as a lit 3D diorama. Eli wakes up in a Monday that keeps resetting at 7:42. He records what he does, rewinds the morning, and works alongside his own past selves (echoes) to get through each room.
 
-**Status: vertical slice.** Chapter 1 of 10 is complete and playable: 10 rooms, story scenes, 3 memory fragments, achievements, saving, and touch, keyboard and gamepad controls. Chapters 2–10 (about 190 more rooms) are planned in the design document and are not built yet. In the game's chapter map they show as "being written".
+**Status:** Chapters 1 and 2 of 10 are playable: 20 rooms, story scenes, 5 memory fragments, achievements, saving, and touch, keyboard and gamepad controls. Chapters 3–10 are planned in the design document and are not built yet. In the game's chapter map they show as "being written".
+
+## What's new in 0.3
+
+- **Closer camera:** by default the camera frames about six tiles around Eli and follows him. Each room opens with a short establishing shot of the whole space. Press **O** (or the eye button) for the overview, or zoom with the mouse wheel or a two-finger pinch. The choice is remembered.
+- **Chapter 2 — The House of Forgotten Hours:** 10 new rooms in the hall, the study, the attic and the cellar. New mechanic: **memory orbs**. Only the present Eli can take one. Taking it makes pencil-drawn floors (`~`) solid and makes faded ones (`=`) vanish, which can drop crates onto plates or drop Eli through the floor. Echoes depend on *when* the present Eli remembers. There are new story scenes (Dad's study, the calendar, Felix and the notebook), two new memory fragments and four new achievements.
 
 ## What's new in 0.2
 

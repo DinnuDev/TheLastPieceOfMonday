@@ -1,9 +1,9 @@
 {
   "name": "the-last-piece-of-monday",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "A story-driven 3D time-echo puzzle adventure. Vertical slice: Chapter 1.",
+  "description": "A story-driven 3D time-echo puzzle adventure. Chapters 1 and 2.",
   "scripts": {
     "test": "node tests/run-tests.mjs",
     "start": "python3 -m http.server 8080",
