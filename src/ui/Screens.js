@@ -1,5 +1,5 @@
 // DOM screens: HUD, chapter map, settings, controls, level-complete card, confirm dialog, toasts.
-import { CHAPTER_1, CHAPTER_PLAN } from '../levels/chapter1.js';
+import { CHAPTERS, PLAN, chapterOf } from '../levels/index.js';
 import { FRAGMENTS } from '../narrative/story.js';
 import { DEFAULT_SETTINGS } from '../systems/SaveManager.js';
 import { puzzlePath } from '../engine/Art.js';
@@ -9,10 +9,10 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 
 export const ACTION_LABELS = {
   L: 'Walk left', R: 'Walk right', U: 'Climb up', D: 'Climb down', W: 'Wait one tick', I: 'Use (lever)',
-  rewind: 'Rewind (wind the watch)', undo: 'Undo', restart: 'Restart level', hint: 'Hint', pause: 'Pause / back',
+  rewind: 'Rewind (wind the watch)', undo: 'Undo', restart: 'Restart level', hint: 'Hint', overview: 'Overview / close camera', pause: 'Pause / back',
 };
-const TOUCH = { L: '◀', R: '▶', U: '▲', D: '▼', W: 'Wait', I: 'Use', rewind: 'Rewind', undo: 'Undo', restart: 'Pause menu', hint: '? button', pause: 'II button' };
-const PAD = { L: 'D-pad / stick', R: 'D-pad / stick', U: 'D-pad / stick', D: 'D-pad / stick', W: 'X', I: 'A', rewind: 'Y or RB', undo: 'B', restart: '—', hint: 'Back', pause: 'Start' };
+const TOUCH = { L: '◀', R: '▶', U: '▲', D: '▼', W: 'Wait', I: 'Use', rewind: 'Rewind', undo: 'Undo', restart: 'Pause menu', hint: '? button', overview: 'Eye button or pinch', pause: 'II button' };
+const PAD = { L: 'D-pad / stick', R: 'D-pad / stick', U: 'D-pad / stick', D: 'D-pad / stick', W: 'X', I: 'A', rewind: 'Y or RB', undo: 'B', restart: '—', hint: 'Back', overview: 'LB', pause: 'Start' };
 
 export function keyName(code) {
   return ({ ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Space: 'Space', Escape: 'Esc', Enter: 'Enter', Backspace: 'Backspace', Period: '.' }[code])
@@ -34,7 +34,8 @@ export class Screens {
 
   // ---------- HUD ----------
   hud(def, index, tl) {
-    $('hud-chapter').textContent = `Chapter 1 · ${index + 1} of ${CHAPTER_1.levels.length}`;
+    const ch = chapterOf(def.id);
+    $('hud-chapter').textContent = `Chapter ${ch.number} · ${ch.levels.findIndex(l => l.id === def.id) + 1} of ${ch.levels.length}`;
     $('hud-title').textContent = def.title;
     $('hud-obj').textContent = def.objective;
     this.hudTick(tl);
@@ -65,13 +66,15 @@ export class Screens {
   renderMap() {
     const save = this.game.save.data;
     const done = Object.keys(save.completed).length;
-    $('map-progress').textContent = `${done} of ${CHAPTER_1.levels.length} rooms · ${save.fragments.length} of ${Object.keys(FRAGMENTS).length} memories found · Chapters 2–10 in production`;
-    const tabs = [{ number: 1, title: CHAPTER_1.title, open: true }, ...CHAPTER_PLAN.map(c => ({ ...c, open: false }))];
+    const total = CHAPTERS.reduce((n, c) => n + c.levels.length, 0);
+    $('map-progress').textContent = `${done} of ${total} rooms · ${save.fragments.length} of ${Object.keys(FRAGMENTS).length} memories found · Chapters ${CHAPTERS.length + 1}–10 in production`;
+    const tabs = [...CHAPTERS.map(c => ({ number: c.number, title: c.title, open: true })), ...PLAN.map(c => ({ ...c, open: false }))];
     $('chapter-strip').innerHTML = tabs.map(c => `<button class="ch-tab ${c.open ? '' : 'locked'}" role="tab" aria-selected="${c.number === this.selectedChapter}" data-ch="${c.number}"><b>Chapter ${c.number}${c.open ? '' : ' · being written'}</b><span>${esc(c.title)}</span></button>`).join('');
     $('chapter-strip').querySelectorAll('.ch-tab').forEach(b => b.onclick = () => { this.game.audio.sfx('ui'); this.selectedChapter = +b.dataset.ch; this.renderMap(); });
     const body = $('chapter-body');
-    if (this.selectedChapter !== 1) {
-      const c = CHAPTER_PLAN.find(x => x.number === this.selectedChapter);
+    const CH = CHAPTERS.find(c => c.number === this.selectedChapter);
+    if (!CH) {
+      const c = PLAN.find(x => x.number === this.selectedChapter);
       body.innerHTML = `<div class="locked-chapter"><h2>${esc(c.title)}</h2><p class="muted">This chapter is planned at ${c.levels} rooms and is still being written. Its outline is in the design document.</p></div>`;
       return;
     }
@@ -81,7 +84,7 @@ export class Screens {
       ? [[30, 6], [70, 13], [32, 22], [68, 31], [30, 40], [70, 49], [32, 59], [68, 68], [30, 78], [66, 90]]
       : [[6, 70], [16, 34], [27, 68], [37, 30], [47, 66], [57, 28], [67, 64], [77, 30], [86, 66], [95, 32]];
     const unlocked = id => this.game.isUnlocked(id);
-    const nodes = CHAPTER_1.levels.map((l, i) => {
+    const nodes = CH.levels.map((l, i) => {
       const st = save.completed[l.id] ? 'done' : unlocked(l.id) ? 'current' : 'locked';
       const frag = FRAGMENTS[l.id] ? (save.fragments.includes(l.id) ? 'found' : 'missing') : '';
       const [x, y] = P[i];
@@ -90,7 +93,7 @@ export class Screens {
         <span class="node-label" style="left:${portrait ? x + (x < 50 ? 22 : -22) : x}%;top:${portrait ? y - 2 : y + below}%">${esc(l.title)}</span>`;
     }).join('');
     const pathD = P.map((p, i) => (i ? 'L' : 'M') + p[0] + ' ' + p[1]).join(' ');
-    body.innerHTML = `<div class="chapter-info"><p><strong>${esc(CHAPTER_1.location)}.</strong> <span class="muted">Replay any room you have finished. Hollow puzzle pieces mark memories still to find.</span></p></div>
+    body.innerHTML = `<div class="chapter-info"><p><strong>${esc(CH.location)}.</strong> <span class="muted">Replay any room you have finished. Hollow puzzle pieces mark memories still to find.</span></p></div>
       <div class="map-wrap"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="${pathD}" fill="none" stroke="#2a2119" stroke-width="0.6" stroke-dasharray="1.6 1.4" vector-effect="non-scaling-stroke" style="stroke-width:3px"/></svg>${nodes}</div>`;
     body.querySelectorAll('.node').forEach(b => b.onclick = () => {
       if (b.getAttribute('aria-disabled') === 'true') { this.game.audio.sfx('refuse'); this.toast('Finish the room before this one first.'); return; }
@@ -154,7 +157,8 @@ export class Screens {
 
   // ---------- Level complete ----------
   done(def, index, result, newFragment, isLast) {
-    $('done-kicker').textContent = `Room ${index + 1} of ${CHAPTER_1.levels.length}`;
+    const ch = chapterOf(def.id);
+    $('done-kicker').textContent = `Chapter ${ch.number} · Room ${ch.levels.findIndex(l => l.id === def.id) + 1} of ${ch.levels.length}`;
     $('done-title').textContent = def.title;
     $('done-stats').innerHTML = [
       ['Ticks', result.ticks], ['Echoes used', `${result.echoes}/${def.maxEchoes}`],
@@ -162,7 +166,7 @@ export class Screens {
     ].map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('');
     const fr = FRAGMENTS[def.id];
     $('done-fragment').innerHTML = (newFragment && fr) ? `<div class="memory"><h3>${esc(fr.title)}</h3><p>${esc(fr.text)}</p></div>` : (fr && !result.fragment ? '<p class="muted">A memory is still hidden in this room.</p>' : '');
-    $('d-next').textContent = isLast ? 'End of chapter' : 'Next room';
+    $('d-next').textContent = isLast ? (CHAPTERS.some(c => c.number === ch.number + 1) ? `Chapter ${ch.number + 1}` : 'End of chapter') : 'Next room';
     this.show('done');
   }
 }
