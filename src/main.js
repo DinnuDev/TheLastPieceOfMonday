@@ -9,7 +9,18 @@ game.init().catch(err => {
 });
 window.__game = game; // handy for debugging and browser tests
 
-// Offline support where the host allows service workers (a normal web server or installed PWA).
+// Offline play and automatic updates where the host allows service workers (a web server or an installed app).
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch { /* sandboxed host: no offline cache */ }
+  (async () => {
+    try {
+      const hadController = !!navigator.serviceWorker.controller;
+      const reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+      // A new version took control: apply it at a safe moment (between rooms or in a menu).
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) game.onUpdateReady?.(); });
+      const check = () => reg.update().catch(() => {});
+      setInterval(check, 15 * 60 * 1000);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+      window.addEventListener('online', check);
+    } catch { /* sandboxed host: no offline cache or auto-update */ }
+  })();
 }
