@@ -3,6 +3,8 @@
 // which is what lets previous selves (echoes) replay their recordings exactly.
 
 export const T_EMPTY = 0, T_WALL = 1, T_LADDER = 2;
+// Chapter 2: '~' ghost tiles are solid only once Eli remembers (takes a memory orb); '=' tiles are solid only until he does.
+export const G_REMEMBERED = '~', G_FORGOTTEN = '=';
 export const ACTIONS = ['L', 'R', 'U', 'D', 'I', 'W'];
 export const CHANNELS = ['a', 'b', 'c'];
 
@@ -17,7 +19,7 @@ export function parseLevel(def) {
   const h = rows.length, w = rows[0].length;
   const L = {
     id: def.id, w, h, tiles: new Uint8Array(w * h),
-    plates: [], doors: [], levers: [], boxes: [], npcStarts: [],
+    plates: [], doors: [], levers: [], boxes: [], npcStarts: [], ghosts: [], orbs: [],
     start: null, exit: null, fragment: null,
     maxEchoes: def.maxEchoes ?? 0, npcs: def.npcs ?? [],
   };
@@ -33,6 +35,8 @@ export function parseLevel(def) {
       else if (c === 'o') L.boxes.push({ x, y });
       else if (c === '*') L.fragment = { x, y };
       else if (c === 'N') L.npcStarts.push({ x, y });
+      else if (c === '~' || c === '=') L.ghosts.push({ x, y, kind: c });
+      else if (c === 'm') L.orbs.push({ x, y });
       else if (PLATE[c]) L.plates.push({ x, y, ch: PLATE[c] });
       else if (DOOR[c]) L.doors.push({ x, y, ch: DOOR[c], inv: false });
       else if (INV_DOOR[c]) L.doors.push({ x, y, ch: INV_DOOR[c], inv: true });
@@ -62,6 +66,8 @@ export function createState(L, echoRecordings = []) {
     platesDown: L.plates.map(() => false),
     power: { a: false, b: false, c: false },
     fragmentTaken: false, won: false, events: [],
+    memory: false,
+    gsolid: L.ghosts.map(g => g.kind === '='),
   };
   settle(L, S);
   updatePower(L, S, true);
@@ -76,8 +82,14 @@ function doorIndexAt(L, x, y) {
   for (let i = 0; i < L.doors.length; i++) if (L.doors[i].x === x && L.doors[i].y === y) return i;
   return -1;
 }
+function ghostIndexAt(L, x, y) {
+  for (let i = 0; i < L.ghosts.length; i++) if (L.ghosts[i].x === x && L.ghosts[i].y === y) return i;
+  return -1;
+}
 export function solidAt(L, S, x, y) {
   if (tileAt(L, x, y) === T_WALL) return true;
+  const g = L.ghosts.length ? ghostIndexAt(L, x, y) : -1;
+  if (g >= 0) return S.gsolid[g];
   const d = doorIndexAt(L, x, y);
   return d >= 0 && !S.doorsOpen[d];
 }
@@ -143,6 +155,14 @@ function updatePower(L, S, initial = false) {
     const leverOn = L.levers.some((l, i) => l.ch === c && S.levers[i]);
     S.power[c] = platesOn || leverOn;
   }
+  L.ghosts.forEach((g, i) => {
+    const want = g.kind === '~' ? S.memory : !S.memory;
+    const occupied = actorAt(S, g.x, g.y) || !!boxAt(S, g.x, g.y);
+    // A ghost tile cannot appear inside someone; it can always fade away.
+    const solid = want && (S.gsolid[i] || !occupied);
+    if (!initial && solid !== S.gsolid[i]) S.events.push({ t: solid ? 'ghost-on' : 'ghost-off' });
+    S.gsolid[i] = solid;
+  });
   L.doors.forEach((d, i) => {
     const want = d.inv ? !S.power[d.ch] : S.power[d.ch];
     // A door cannot close on someone (or something) standing in it.
@@ -164,8 +184,11 @@ export function step(L, S, playerAction) {
     doAction(L, S, a, act);
   }
   settle(L, S);
-  updatePower(L, S);
   const p = player(S);
+  // Only the present Eli can take a memory; doing so changes ghost tiles at once.
+  if (!S.memory && L.orbs.some(o => o.x === p.x && o.y === p.y)) { S.memory = true; S.events.push({ t: 'memory' }); }
+  updatePower(L, S);
+  if (L.ghosts.length) { settle(L, S); updatePower(L, S); }
   if (L.fragment && !S.fragmentTaken && p.x === L.fragment.x && p.y === L.fragment.y) {
     S.fragmentTaken = true; S.events.push({ t: 'fragment' });
   }
@@ -185,11 +208,11 @@ export function snapshot(S) {
     })),
     boxes: S.boxes.map(b => ({ x: b.x, y: b.y })),
     levers: S.levers.slice(), doorsOpen: S.doorsOpen.slice(), platesDown: S.platesDown.slice(),
-    fragmentTaken: S.fragmentTaken,
+    fragmentTaken: S.fragmentTaken, memory: S.memory, gsolid: S.gsolid.slice(),
   };
 }
 
 /** Stable hash of the world, used by the determinism tests. */
 export function stateHash(S) {
-  return JSON.stringify([S.tick, S.actors.map(a => [a.x, a.y, a.face]), S.boxes.map(b => [b.x, b.y]), S.levers, S.doorsOpen, S.fragmentTaken, S.won]);
+  return JSON.stringify([S.tick, S.actors.map(a => [a.x, a.y, a.face]), S.boxes.map(b => [b.x, b.y]), S.levers, S.doorsOpen, S.fragmentTaken, S.won, S.memory, S.gsolid]);
 }
