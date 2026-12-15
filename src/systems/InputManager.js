@@ -71,7 +71,7 @@ export class InputManager {
         L: p.buttons[14]?.pressed || ax < -.5, R: p.buttons[15]?.pressed || ax > .5,
         U: p.buttons[12]?.pressed || ay < -.5, D: p.buttons[13]?.pressed || ay > .5,
         I: p.buttons[0]?.pressed, undo: p.buttons[1]?.pressed, W: p.buttons[2]?.pressed,
-        rewind: p.buttons[3]?.pressed || p.buttons[5]?.pressed, pause: p.buttons[9]?.pressed, hint: p.buttons[8]?.pressed,
+        rewind: p.buttons[3]?.pressed || p.buttons[5]?.pressed, pause: p.buttons[9]?.pressed, hint: p.buttons[8]?.pressed, overview: p.buttons[4]?.pressed,
       };
       for (const [act, on] of Object.entries(st)) {
         const was = this.gpPrev[act];

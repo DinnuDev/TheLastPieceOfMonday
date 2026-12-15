@@ -6,11 +6,11 @@ const DB = 'last-piece-of-monday', STORE = 'saves', KEY = 'slot1', LS_KEY = 'tlp
 export const DEFAULT_SETTINGS = {
   master: 0.8, music: 0.6, sfx: 0.8,
   textSize: 'm', reducedMotion: null, highContrast: false,
-  quality: 'high', echoPaths: true, touchControls: 'auto', textSpeed: 'normal',
+  quality: 'high', echoPaths: true, touchControls: 'auto', textSpeed: 'normal', camera: 1,
   keys: {
     L: ['ArrowLeft', 'KeyA'], R: ['ArrowRight', 'KeyD'], U: ['ArrowUp', 'KeyW'], D: ['ArrowDown', 'KeyS'],
     W: ['Space', 'Period'], I: ['KeyE', 'Enter'], rewind: ['KeyR'], undo: ['KeyZ', 'Backspace'],
-    restart: ['KeyT'], hint: ['KeyH'], pause: ['Escape', 'KeyP'],
+    restart: ['KeyT'], hint: ['KeyH'], pause: ['Escape', 'KeyP'], overview: ['KeyO', 'KeyV'],
   },
 };
 

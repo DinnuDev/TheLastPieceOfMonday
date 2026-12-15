@@ -124,6 +124,9 @@ export class AudioManager {
       case 'fragment': [1175, 1480, 1760, 2349].forEach((f, i) => this._tone(f, .9, 'sine', .12, 1, i * .09)); break;
       case 'win': [74, 78, 81, 86].forEach((n, i) => this._tone(NOTE(n), 1.2, 'sine', .18, 1, i * .12)); break;
       case 'ui': this._tone(880, .05, 'sine', .1); break;
+      case 'memory': [587, 740, 880, 1175, 1480].forEach((f, i) => this._tone(f, 1.4, 'sine', .12, 1.003, i * .07)); this._noise(1.2, 3000, .05, 2, 0, .3); break;
+      case 'ghost-on': this._tone(1320, .4, 'sine', .05, .7); break;
+      case 'ghost-off': this._tone(440, .5, 'triangle', .06, .5); break;
       case 'blip': if (arg) this._tone(arg * (0.95 + Math.random() * .1), .04, 'triangle', .05); break;
       case 'achievement': [988, 1319, 1568].forEach((f, i) => this._tone(f, .5, 'sine', .14, 1, i * .1)); break;
     }
