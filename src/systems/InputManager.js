@@ -1,7 +1,7 @@
 // One input layer for keyboard, touch/mouse buttons and gamepads.
 // Everything becomes a named action: L R U D W I rewind undo restart hint pause confirm back.
-const REPEATABLE = new Set(['L', 'R', 'U', 'D', 'W', 'undo']);
-const FIRST_DELAY = 230, REPEAT = 135;
+const REPEATABLE = new Set(['L', 'R', 'U', 'D', 'W', 'undo', 'redo']);
+const FIRST_DELAY = 220, REPEAT = 120;
 
 export class InputManager {
   constructor(handler) {
@@ -71,7 +71,7 @@ export class InputManager {
         L: p.buttons[14]?.pressed || ax < -.5, R: p.buttons[15]?.pressed || ax > .5,
         U: p.buttons[12]?.pressed || ay < -.5, D: p.buttons[13]?.pressed || ay > .5,
         I: p.buttons[0]?.pressed, undo: p.buttons[1]?.pressed, W: p.buttons[2]?.pressed,
-        rewind: p.buttons[3]?.pressed || p.buttons[5]?.pressed, pause: p.buttons[9]?.pressed, hint: p.buttons[8]?.pressed, overview: p.buttons[4]?.pressed,
+        rewind: p.buttons[3]?.pressed || p.buttons[5]?.pressed, pause: p.buttons[9]?.pressed, hint: p.buttons[8]?.pressed, overview: p.buttons[4]?.pressed, play: p.buttons[6]?.pressed, redo: p.buttons[7]?.pressed,
       };
       for (const [act, on] of Object.entries(st)) {
         const was = this.gpPrev[act];

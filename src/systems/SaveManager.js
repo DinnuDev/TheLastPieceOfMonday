@@ -10,7 +10,7 @@ export const DEFAULT_SETTINGS = {
   keys: {
     L: ['ArrowLeft', 'KeyA'], R: ['ArrowRight', 'KeyD'], U: ['ArrowUp', 'KeyW'], D: ['ArrowDown', 'KeyS'],
     W: ['Space', 'Period'], I: ['KeyE', 'Enter'], rewind: ['KeyR'], undo: ['KeyZ', 'Backspace'],
-    restart: ['KeyT'], hint: ['KeyH'], pause: ['Escape', 'KeyP'], overview: ['KeyO', 'KeyV'],
+    restart: ['KeyT'], hint: ['KeyH'], pause: ['Escape', 'KeyP'], overview: ['KeyO', 'KeyV'], redo: ['KeyY'], play: ['KeyF'],
   },
 };
 
