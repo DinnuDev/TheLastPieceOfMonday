@@ -1,5 +1,9 @@
 // Game: owns the loop, the current level and timeline, and moves between screens.
-import { ALL_LEVELS, chapterOf } from '../levels/index.js';
+import { ALL_LEVELS, chapterOf, parOf, demoOf } from '../levels/index.js';
+import { TimelineBar } from '../ui/TimelineBar.js';
+import { briefing, COACH } from '../ui/Coach.js';
+import { findPath, isDeadEnd } from '../gameplay/Pathfind.js';
+import { createState, step as simStep } from '../gameplay/Simulation.js';
 import { validateLevel } from '../levels/LevelValidator.js';
 import { parseLevel } from '../gameplay/Simulation.js';
 import { Timeline } from '../gameplay/Timeline.js';
@@ -18,7 +22,7 @@ import { Screens, esc, keyName } from '../ui/Screens.js';
 
 const $ = id => document.getElementById(id);
 const LEVELS = ALL_LEVELS;
-const STEP_MS = 150;
+const STEP_MS = 130;
 
 export class Game {
   async init() {
@@ -36,6 +40,7 @@ export class Game {
     handler.gameplayFocus = () => this.mode === 'play';
     this.input = new InputManager(handler);
     this.input.bindButtons($('pad'));
+    this.tbar = new TimelineBar(this);
     this.mode = 'menu';
     this.view = { mode: 'vignette', vignette: 'town' };
     this.pending = null;
@@ -56,9 +61,12 @@ export class Game {
     // Drag the scene sideways to look around when the camera is following Eli.
     const view = $('view'); let drag = null;
     const axis = e => this.rotated ? e.clientY : e.clientX;
-    view.addEventListener('pointerdown', e => { drag = { x: axis(e) }; this.wake(); });
-    window.addEventListener('pointermove', e => { if (!drag || this.mode !== 'play') return; this.renderer.panBy(axis(e) - drag.x); drag.x = axis(e); });
-    window.addEventListener('pointerup', () => { drag = null; });
+    view.addEventListener('pointerdown', e => { drag = { x: axis(e), moved: 0, ox: e.offsetX, oy: e.offsetY, t: performance.now() }; this.wake(); });
+    window.addEventListener('pointermove', e => { if (!drag || this.mode !== 'play') return; const d = axis(e) - drag.x; drag.moved += Math.abs(d); this.renderer.panBy(d); drag.x = axis(e); });
+    window.addEventListener('pointerup', e => {
+      if (drag && drag.moved < 8 && performance.now() - drag.t < 450 && e.target === view && this.mode === 'play') this.tapTo(drag.ox, drag.oy);
+      drag = null;
+    });
     $('loading').remove();
     this.layout();
     this.toMenu();
@@ -162,6 +170,8 @@ export class Game {
     $('m-continue').disabled = !has;
     $('m-continue').title = has ? '' : 'Nothing to continue yet';
     $('m-note').textContent = '';
+    const total = Object.values(this.save.data.completed).reduce((n, c) => n + (c.stars || 0), 0);
+    $('m-stars').hidden = !total; $('m-stars').textContent = `★ ${total} of ${LEVELS.length * 3} stars`;
     this.screens.show('menu');
     this.audio.playMusic('menu');
     this.layout();
@@ -205,6 +215,8 @@ export class Game {
     const up = e => { touches.delete(e.pointerId); if (touches.size < 2) pinch0 = null; };
     view.addEventListener('pointerup', up); view.addEventListener('pointercancel', up);
     $('hint-slip').onclick = () => { $('hint-slip').hidden = true; };
+    $('rules-close').onclick = () => { this.audio.sfx('ui'); this.closeRules(); };
+    $('coach-skip').onclick = () => { this.coachOn = false; this.deadWarned = this.deadWarned ? 'shown' : false; this.hideCoach(); };
     $('p-resume').onclick = () => this.resume();
     $('p-restart').onclick = () => { this.resume(); this.restartLevel(); };
     $('p-hint').onclick = () => { this.resume(); this.showHint(); };
@@ -299,13 +311,22 @@ export class Game {
     this.screens.hud(this.def, index, this.tl);
     this.updateForecast();
     this.promptedLadder = index > 1;
-    this.updateControls(); this.wake();
+    this.hintsShown = 0; this.hintsUsed = false; this.demoUsed = false; this.deadWarned = false; this.autoPath = null; this.playing = false;
+    this.coachOn = !!COACH[id] && !this.save.data.completed[id];
+    this.closeRules(); this.hideCoach();
+    this.renderer.showDemo && this.renderer.showDemo(null);
+    this.tbar.show(this.L.maxEchoes > 0 || this.L.doors.length > 0 || this.L.npcs.length > 0);
+    this.updateControls(); this.wake(); this.tbar.render();
     this.save.data.currentLevel = id; this.save.save();
     this.screens.hideAll();
     this.audio.playMusic('c1');
     const go = () => {
       this.mode = 'play'; this.view = { mode: 'play' }; $('hud').hidden = false; this.layout();
       this.screens.status(`${this.def.title}. ${this.def.objective}`);
+      // first visit to a room with mechanics: show how it works
+      const rk = 'rules:' + this.def.id;
+      if (!this.coachOn && briefing(this.L).length && !this.seen(rk)) { this.save.data.seen.push(rk); this.save.save(); this.openRules(false); }
+      this.updateCoach();
       // Narrow screens hide the objective line in the HUD, so show it once on a slip.
       if (innerWidth <= 560) { const s = $('hint-slip'); s.innerHTML = `<b>Goal.</b> ${esc(this.def.objective)}`; s.hidden = false; clearTimeout(this.slipT); this.slipT = setTimeout(() => { if (!this.hintsShown) s.hidden = true; }, 6000); }
     };
@@ -347,6 +368,12 @@ export class Game {
   afterChange() {
     this.screens.hudTick(this.tl);
     this.updateControls();
+    this.tbar.render();
+    this.updateCoach();
+    if (!this.deadWarned && this.mode === 'play' && isDeadEnd(this.L, this.tl.state)) {
+      this.deadWarned = true; this.stopPlay(); this.autoPath = null;
+      this.showCoach("Eli can't get out from here. Step back with Undo (Z), or drag the timeline back.", 'undo');
+    }
     this.updateForecast();
     this.persistProgress();
   }
@@ -371,10 +398,17 @@ export class Game {
   // ---------- input ----------
   onAction(act, src) {
     this.wake();
+    if (src !== 'auto' && act !== 'play') { this.autoPath = null; if (this.playing && act !== 'pause') this.stopPlay(); }
     if (this.mode === 'dialogue') {
       if (['I', 'W', 'R', 'D', 'confirm'].includes(act) && src !== 'repeat') this.dialogue.advance();
       else if (act === 'pause') this.dialogue.finish();
       return;
+    }
+    if (this.mode === 'play' && this.rulesOpen) {
+      if (src === 'repeat') return;
+      this.closeRules();
+      // Walking straight away is fine: the card steps aside and the move goes through.
+      if (!['L', 'R', 'U', 'D'].includes(act)) return;
     }
     if (this.mode === 'play') {
       if (act === 'pause') return this.pause();
@@ -383,6 +417,8 @@ export class Game {
       if (this.renderer.rewinding) return;
       if (act === 'rewind') return src === 'repeat' ? null : this.doRewind();
       if (act === 'undo') return this.doUndo();
+      if (act === 'redo') return this.doRedo();
+      if (act === 'play') return src === 'repeat' ? null : this.togglePlay();
       if (act === 'restart') return src === 'repeat' ? null : this.restartLevel();
       if ('LRUDWI'.includes(act) && act.length === 1) {
         const busy = performance.now() < this.renderer.t0 + STEP_MS * .7;
@@ -448,9 +484,49 @@ export class Game {
     this.afterChange();
   }
 
+  doRedo() {
+    if (!this.tl.future.length || this.renderer.rewinding) return;
+    const before = this.tl.history.at(-1);
+    const events = this.tl.redo() || [];
+    this.renderer.setSnapshots(before, this.tl.history.at(-1), STEP_MS);
+    this.renderer.fx && this.renderer.fx(events, before, this.tl.history.at(-1));
+    this.audio.sfx('step');
+    this.afterChange();
+    if (this.tl.won) { this.mode = 'won'; this.stopPlay(); setTimeout(() => this.onWin(), 380); }
+  }
+
+  scrubTo(t) {
+    if (this.mode !== 'play' || this.renderer.rewinding) return;
+    this.stopPlay(); this.autoPath = null;
+    if (this.tl.scrubTo(t)) { this.renderer.snapTo(this.tl.history.at(-1)); this.deadWarned = false; this.afterChange(); this.audio.sfx('blip', 660); }
+    if (this.tl.won) { this.mode = 'won'; setTimeout(() => this.onWin(), 380); }
+  }
+
+  /** Let time run: redo any undone steps, otherwise wait tick by tick and watch the echoes. */
+  togglePlay() { if (this.playing) this.stopPlay(); else { this.playing = true; this.playTicks = 0; this.tbar.render(); } }
+  stopPlay() { if (!this.playing) return; this.playing = false; this.tbar.render(); }
+
+  /** Walk to a tapped tile, finding the way through the simulation. */
+  tapTo(ox, oy) {
+    if (this.renderer.rewinding || this.tl.won) return;
+    const t = this.renderer.screenToTile && this.renderer.screenToTile(ox, oy);
+    const mark = (ok) => { const m = $('tapmark'); m.hidden = false; m.classList.toggle('bad', !ok); m.style.left = ox + 'px'; m.style.top = oy + 'px'; m.style.animation = 'none'; void m.offsetWidth; m.style.animation = ''; };
+    if (!t) return;
+    const p = this.tl.state.actors.at(-1);
+    if (t.x === p.x && t.y === p.y) { if (this.L.levers.some(l => l.x === p.x && l.y === p.y)) this.doStep('I'); else this.doStep('W'); mark(true); return; }
+    // tapping the floor below a spot counts as tapping the spot
+    const tryAt = [t, { x: t.x, y: t.y - 1 }];
+    for (const c of tryAt) {
+      const path = findPath(this.L, this.tl.state, c.x, c.y);
+      if (path && path.length) { this.autoPath = path; mark(true); return; }
+    }
+    mark(false); this.audio.sfx('refuse'); this.screens.status("Eli can't get there right now.");
+  }
+
   doUndo() {
     const r = this.tl.undo();
     if (!r) return;
+    this.deadWarned = false;
     this.usedUndo = true; this.save.data.stats.undos++;
     this.renderer.snapTo(this.tl.history.at(-1));
     this.audio.sfx('undo');
@@ -467,11 +543,60 @@ export class Game {
   }
   _syncViewBtn() { const b = $('btn-view'); if (!b) return; const close = (this.renderer.zoomLevel ?? 1) > .5; b.setAttribute('aria-pressed', String(!close)); b.title = close ? 'Overview: see the whole room (O)' : 'Close camera on Eli (O)'; }
 
-  showHint() {
-    const h = this.def.hints;
-    const n = Math.min(h.length, (this.hintsShown || 0) + 1);
-    this.hintsShown = n;
-    this.screens.hint(h[n - 1], n);
+  showHint() { this.openRules(true); }
+
+  /** The rules card: how this room works, plus hints and a "Show me" for when you are stuck. */
+  openRules(withHints) {
+    if (this.mode !== 'play') return;
+    this.stopPlay();
+    $('rules-title').textContent = this.def.title;
+    const items = briefing(this.L, parOf(this.def.id)).map(h => `<li>${h}</li>`);
+    if (withHints) {
+      const h = this.def.hints, n = this.hintsShown || 0;
+      for (let i = 0; i < n; i++) items.push(`<li><span class="hintnum">${i + 1}</span><span><b>Hint.</b> ${esc(h[i])}</span></li>`);
+      const btns = [];
+      if (n < h.length) btns.push(`<button class="btn small" id="r-hint">${n ? 'Another hint' : 'Give me a hint'}</button>`);
+      if (n >= 1) btns.push(`<button class="btn small" id="r-demo">Show me</button>`);
+      items.push(`<li class="hintrow"><span></span><span>${btns.join(' ')} <span class="muted">Hints cost the third star.</span></span></li>`);
+    }
+    $('rules-list').innerHTML = items.join('');
+    $('rules').hidden = false; this.rulesOpen = true;
+    const rh = $('r-hint'); if (rh) rh.onclick = () => { this.hintsShown = (this.hintsShown || 0) + 1; this.hintsUsed = true; this.openRules(true); };
+    const rd = $('r-demo'); if (rd) rd.onclick = () => { this.showDemo(); this.closeRules(); };
+    $('rules-close').focus();
+  }
+  closeRules() { $('rules').hidden = true; this.rulesOpen = false; }
+
+  /** Draw the first timeline of a known solution as a gold path. */
+  showDemo() {
+    const parts = demoOf(this.def.id); if (!parts) return;
+    this.hintsUsed = true; this.demoUsed = true;
+    const S = createState(this.L); const pts = [{ x: S.actors.at(-1).x, y: S.actors.at(-1).y }];
+    for (const a of parts[0]) { simStep(this.L, S, a); const p = S.actors.at(-1); const last = pts.at(-1); if (p.x !== last.x || p.y !== last.y) pts.push({ x: p.x, y: p.y }); }
+    this.renderer.showDemo(pts);
+    this.showCoach(parts.length > 1 ? 'The gold path is what your first recording should do. Then Rewind.' : 'The gold path is the way through.', parts.length > 1 ? 'rewind' : null);
+    clearTimeout(this._demoT); this._demoT = setTimeout(() => this.renderer.showDemo(null), 14000);
+  }
+
+  showCoach(text, key) {
+    const k = c => (this.save.data.settings.keys[c] || [])[0];
+    const keyText = key && !this.touch ? ` <kbd>${esc(keyName(k(key) || ''))}</kbd>` : '';
+    $('coach-text').innerHTML = esc(text) + keyText;
+    $('coach').hidden = false;
+    document.querySelectorAll('.coach-hi').forEach(e => e.classList.remove('coach-hi'));
+    if (key) { const b = $('pad').querySelector(`[data-act="${key}"]`); b && b.classList.add('coach-hi'); const kb = $('keybar').querySelector(`[data-k="${key}"]`); kb && kb.classList.add('coach-hi'); if (key === 'W') $('tb-play').classList.add('coach-hi'); }
+  }
+  hideCoach() { $('coach').hidden = true; document.querySelectorAll('.coach-hi').forEach(e => e.classList.remove('coach-hi')); this.renderer.setMarker && this.renderer.setMarker(null); }
+
+  updateCoach() {
+    const steps = this.coachOn && COACH[this.def.id];
+    if (!steps) { if (!this.deadWarned) this.hideCoach(); return; }
+    if (this.deadWarned) return;
+    const st = steps.find(s => !s.done(this.tl.state, this.tl));
+    if (!st) return this.hideCoach();
+    this.showCoach(st.text, st.key);
+    const tgt = typeof st.target === 'function' ? st.target(this.L) : st.target;
+    this.renderer.setMarker && this.renderer.setMarker(tgt || null);
   }
 
   pause() {
@@ -490,7 +615,13 @@ export class Game {
     const d = this.save.data, id = this.level;
     const result = { ticks: this.tl.tick, echoes: this.tl.echoes.length, fragment: this.tl.state.fragmentTaken };
     const prev = d.completed[id];
-    d.completed[id] = { ...result, best: Math.min(result.ticks, prev?.best ?? Infinity), fragment: result.fragment || !!prev?.fragment };
+    const par = parOf(id);
+    const flags = [true, !par || result.ticks <= par, !this.hintsUsed];
+    const bestFlags = (prev?.starFlags || [false, false, false]).map((f, i) => f || flags[i]);
+    result.stars = flags; result.par = par;
+    d.completed[id] = { ...result, best: Math.min(result.ticks, prev?.best ?? Infinity), fragment: result.fragment || !!prev?.fragment, starFlags: bestFlags, stars: bestFlags.filter(Boolean).length };
+    this.stopPlay(); this.autoPath = null; this.hideCoach(); this.renderer.showDemo && this.renderer.showDemo(null);
+    if (flags.every(Boolean)) setTimeout(() => this.audio.sfx('achievement'), 900);
     const newFragment = result.fragment && !d.fragments.includes(id);
     if (newFragment) d.fragments.push(id);
     d.inProgress = null;
@@ -530,12 +661,36 @@ export class Game {
     this.openMap();
   }
 
+  /** Point to the exit when the close camera has it off screen. */
+  _edgeArrow() {
+    const ex = this.L.exit, sp = this.renderer.tileScreen(ex.x, ex.y, .5), el = $('edge-arrow');
+    const w = $('stage').clientWidth, h = $('stage').clientHeight, m = 40;
+    if (!sp || (sp.x > m && sp.x < w - m && sp.y > m && sp.y < h - m)) { el.hidden = true; return; }
+    const cx = Math.max(60, Math.min(w - 60, sp.x)), cy = Math.max(80, Math.min(h - 90, sp.y));
+    el.hidden = false; el.style.left = cx + 'px'; el.style.top = cy + 'px';
+    el.querySelector('svg').style.transform = `rotate(${Math.atan2(sp.y - cy, sp.x - cx)}rad)`;
+  }
+
   // ---------- loop ----------
   frame(now) {
     this.input.update(now);
+    const ready = this.mode === 'play' && !this.rulesOpen && now >= this.renderer.t0 + STEP_MS * .95 && !this.renderer.rewinding;
     if (this.pending && this.mode === 'play' && now >= this.renderer.t0 + STEP_MS * .7 && !this.renderer.rewinding) {
       const a = this.pending; this.pending = null; this.doStep(a);
+    } else if (ready && this.autoPath && this.autoPath.length) {
+      const a = this.autoPath.shift(); const before = this.tl.state.actors.at(-1);
+      this.doStep(a);
+      const after = this.tl.state.actors.at(-1);
+      if (before.x === after.x && before.y === after.y) this.autoPath = null; // blocked: stop
+    } else if (ready && this.playing && now >= (this._playAt || 0)) {
+      this._playAt = now + 260;
+      const busy = Math.max(0, ...this.tl.echoes.map(e => e.length), ...this.L.npcs.map(n => n.actions.length));
+      if (this.tl.future.length) this.doRedo();
+      else if (this.tl.tick < busy + 1 && this.playTicks < 60) { this.playTicks++; this.doStep('W'); }
+      else this.stopPlay();
     }
+    if (this.mode === 'play' && this.renderer.tileScreen && this.L) this._edgeArrow();
+    else $('edge-arrow').hidden = true;
     const view = this.view.mode === 'vignette' ? this.view : { mode: 'play', forecast: this.mode === 'play' || this.mode === 'pause' ? this.forecast : null };
     this.renderer.render(now, view);
     if (this.mode === 'play' && !$('prompt').hidden && this.renderer.tileScreen) { const p = this.tl.state.actors.at(-1), sp = this.renderer.tileScreen(p.x, p.y, 1.25); $('prompt').style.left = sp.x + 'px'; $('prompt').style.top = sp.y + 'px'; }
