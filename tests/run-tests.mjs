@@ -4,6 +4,7 @@ const CHAPTER_1 = { levels: ALL_LEVELS };
 import { parseLevel, createState, step, stateHash } from '../src/gameplay/Simulation.js';
 import { Timeline, runSolution } from '../src/gameplay/Timeline.js';
 import { validateLevel } from '../src/levels/LevelValidator.js';
+import { findPath, isDeadEnd } from '../src/gameplay/Pathfind.js';
 import { migrateSave, defaultSave, validateSave } from '../src/systems/SaveManager.js';
 
 let pass = 0, fail = 0;
@@ -93,6 +94,46 @@ t('save and load of a timeline in progress reproduces the same world', () => {
 t('timeline load rejects junk safely', () => {
   const tl = new Timeline(L3); tl.load({ echoes: ['RR', 5, 'XX'], current: '<script>' });
   eq(tl.echoes.length, 1); eq(tl.current.length, 0);
+});
+
+t('redo restores undone steps, and scrubbing jumps to any tick', () => {
+  const tl = new Timeline(L3);
+  'RRRR'.split('').forEach(a => tl.act(a));
+  tl.undo(); tl.undo(); eq(tl.tick, 2); eq(tl.span, 4);
+  tl.redo(); eq(tl.tick, 3);
+  tl.scrubTo(0); eq(tl.tick, 0); tl.scrubTo(4); eq(tl.tick, 4); eq(tl.state.actors.at(-1).x, 5);
+  tl.undo(); tl.act('L'); eq(tl.future.length, 0, 'a new move discards the redo list');
+});
+
+console.log('\nPathfinding and dead ends');
+t('tap-to-move finds the way up a ladder and along a ledge', () => {
+  const L = parseLevel(ALL_LEVELS[0]); const tl = new Timeline(L);
+  const path = findPath(L, tl.state, 2, 2);
+  yes(path && path.length === 18, 'path ' + (path && path.join('')));
+  path.forEach(a => tl.act(a)); eq(tl.state.actors.at(-1).x, 2); eq(tl.state.actors.at(-1).y, 2);
+});
+t('tap-to-move refuses unreachable tiles', () => {
+  const L = parseLevel(ALL_LEVELS[2]); const tl = new Timeline(L);
+  eq(findPath(L, tl.state, 14, 3), null, 'door is shut');
+});
+t('falling into the pit without the box is reported as a dead end', () => {
+  const L = parseLevel(ALL_LEVELS[1]); const tl = new Timeline(L);
+  'RR'.split('').forEach(a => tl.act(a)); yes(!isDeadEnd(L, tl.state));
+  const L2 = parseLevel({ ...ALL_LEVELS[1], map: ALL_LEVELS[1].map.map(r => r.replace('o', '.')) }); const t2 = new Timeline(L2);
+  'RRRR'.split('').forEach(a => t2.act(a)); yes(isDeadEnd(L2, t2.state), 'in the pit');
+});
+t('no known solution ever passes through a reported dead end', () => {
+  for (const def of ALL_LEVELS) {
+    const L = parseLevel(def);
+    for (const sol of Object.values(SOLUTIONS[def.id])) {
+      const tl = new Timeline(L);
+      for (const ch of sol) {
+        if (ch === '|') { tl.rewind(); continue; }
+        tl.act(ch); if (tl.won) break;
+        if (isDeadEnd(L, tl.state)) throw new Error(`${def.id} flagged a dead end mid-solution at tick ${tl.tick}`);
+      }
+    }
+  }
 });
 
 console.log('\nDeterminism');
