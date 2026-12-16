@@ -7,8 +7,10 @@
   --title: 'Young Serif', Georgia, 'Times New Roman', serif;
   --hand: 'Shantell Sans', 'Comic Neue', 'Segoe Print', 'Bradley Hand', system-ui, sans-serif;
   --wobble: 255px 14px 225px 16px / 14px 225px 16px 255px;
-  --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px);
-  --safe-l: env(safe-area-inset-left, 0px); --safe-r: env(safe-area-inset-right, 0px);
+  /* Device safe areas (notch, Dynamic Island, home bar). --env-* can be overridden for testing. */
+  --env-t: env(safe-area-inset-top, 0px); --env-b: env(safe-area-inset-bottom, 0px);
+  --env-l: env(safe-area-inset-left, 0px); --env-r: env(safe-area-inset-right, 0px);
+  --safe-t: var(--env-t); --safe-b: var(--env-b); --safe-l: var(--env-l); --safe-r: var(--env-r);
   color-scheme: light;
 }
 * { box-sizing: border-box; min-width: 0; }
@@ -103,12 +105,13 @@ body.landscape.touch #toasts { bottom: 140px; }
 .menu { place-items: end start; align-content: end; background: none; }
 body.portrait .menu { align-content: start; padding-top: calc(40px + var(--safe-t)); }
 .title-block { max-width: 640px; }
-.menu h1 { font: 400 clamp(2.4rem, 7vw, 4.4rem)/1 var(--title); margin: 0 0 18px; color: var(--ink); text-shadow: 0 0 18px rgba(250, 236, 205, .9), 2px 2px 0 rgba(250, 236, 205, .9); }
+.menu h1 { font: 400 clamp(2.4rem, calc(var(--gw, 100vw) * .07), 4.4rem)/1 var(--title); margin: 0 0 18px; color: var(--ink); text-shadow: 0 0 18px rgba(250, 236, 205, .9), 2px 2px 0 rgba(250, 236, 205, .9); }
 .menu .kicker { color: var(--ink); background: var(--paper); display: inline-block; padding: 2px 10px; border: 2px solid var(--ink); border-radius: var(--wobble); }
 .menu-buttons { display: grid; gap: 8px; width: min(100%, 300px); }
 .menu-note { margin: 12px 0 0; max-width: 420px; background: rgba(244, 234, 211, .9); padding: 6px 10px; border-radius: 8px; font-size: .88rem; }
 .menu-note:empty { display: none; }
-@media (orientation: landscape) and (min-width: 700px) { .menu { padding-left: max(5vw, 24px); padding-bottom: max(6vh, 24px); } }
+/* game frame wide (works when the UI is turned on an upright phone) */
+body.wide .menu { padding-left: max(calc(var(--gw, 100vw) * .05), 24px); padding-bottom: max(calc(var(--gh, 100vh) * .06), 24px); }
 
 /* paper sheet for the map */
 .paper-screen { background: rgba(30, 22, 16, .6); }
@@ -172,33 +175,34 @@ body.has-vignette .dialogue { z-index: 16; }
 body.high-contrast { --muted: #3a2f26; }
 body.high-contrast .hud-tag, body.high-contrast .hud-chip, body.high-contrast .card, body.high-contrast .dlg-box { border-width: 3px; background: #fff; }
 
-@media (max-width: 560px) {
-  .hud-tag { flex: 1; max-width: none; padding: 4px 10px 6px; transform: none; }
-  #hud-obj, .hud-small { display: none; }
-  #hud-title { font-size: 1rem; }
-  .hud-chip { height: 44px; padding: 0 7px; }
-  .hud-right { flex-wrap: nowrap; gap: 4px; }
-  .slip { top: calc(64px + var(--safe-t)); }
-  .stack-buttons.row { grid-auto-flow: row; }
-  #dlg-portrait { width: 64px; height: 64px; }
-  .dlg-line { font-size: 1rem; }
-  .settings label { grid-template-columns: minmax(0, 1fr); gap: 4px; }
-}
-@media (max-height: 460px) and (orientation: landscape) {
-  .hud-tag { padding: 3px 10px 4px; } #hud-obj { display: none; }
-  .pad-move { grid-template-columns: repeat(3, 52px); grid-template-rows: repeat(2, 48px); }
-  .pad-act { grid-template-columns: repeat(2, 64px); grid-auto-rows: 48px; }
-  .dlg-line { min-height: 0; }
-  #dlg-portrait { width: 56px; height: 56px; }
-}
+/* game frame narrow (works when the UI is turned on an upright phone) */
+body.narrow .hud-tag { flex: 1; max-width: none; padding: 4px 10px 6px; transform: none; }
+body.narrow #hud-obj, body.narrow .hud-small { display: none; }
+body.narrow #hud-title { font-size: 1rem; }
+body.narrow .hud-chip { height: 44px; padding: 0 7px; }
+body.narrow .hud-right { flex-wrap: nowrap; gap: 4px; }
+body.narrow .slip { top: calc(64px + var(--safe-t)); }
+body.narrow .stack-buttons.row { grid-auto-flow: row; }
+body.narrow #dlg-portrait { width: 64px; height: 64px; }
+body.narrow .dlg-line { font-size: 1rem; }
+body.narrow .settings label { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+/* game frame low (works when the UI is turned on an upright phone) */
+body.low .hud-tag { padding: 3px 10px 4px; }
+body.low #hud-obj { display: none; }
+body.low .pad-move { grid-template-columns: repeat(3, 52px); grid-template-rows: repeat(2, 48px); }
+body.low .pad-act { grid-template-columns: repeat(2, 64px); grid-auto-rows: 48px; }
+body.low .dlg-line { min-height: 0; }
+body.low #dlg-portrait { width: 56px; height: 56px; }
 
 /* =====================================================================
    v0.2 — 3D presentation, always-landscape, contextual controls, cinematic dialogue
    ===================================================================== */
-#root { position: fixed; top: 0; left: 0; width: var(--vw, 100vw); height: var(--vh, 100vh); overflow: hidden; }
+#root { position: fixed; top: var(--vt, 0px); left: var(--vl, 0px); width: var(--vw, 100vw); height: var(--vh, 100dvh); overflow: hidden; touch-action: none; }
 /* A phone held upright still gets the landscape game: the whole UI is turned a quarter, no prompt. */
 body.rotated #root { width: var(--vh, 100vh); height: var(--vw, 100vw); transform: rotate(90deg) translateY(-100%); transform-origin: top left; }
-body.rotated { --safe-t: env(safe-area-inset-left, 0px); --safe-b: env(safe-area-inset-right, 0px); --safe-l: env(safe-area-inset-bottom, 0px); --safe-r: env(safe-area-inset-top, 0px); }
+/* #root is turned 90° clockwise: the game's left edge sits at the phone's top (notch / Dynamic Island),
+   its right at the home bar, its top along the phone's right side and its bottom along the left. */
+body.rotated { --safe-t: var(--env-r); --safe-b: var(--env-l); --safe-l: var(--env-t); --safe-r: var(--env-b); }
 #app { position: absolute; inset: 0; grid-template-rows: minmax(0, 1fr) auto; }
 .screen { position: absolute; }
 .dialogue { position: absolute; }
@@ -259,11 +263,15 @@ body.cinematic #letterbox i { transform: none; }
 .btn.next { min-height: 38px; }
 .btn.next span { display: inline-block; animation: nudge 1.2s ease-in-out infinite; }
 @keyframes nudge { 50% { transform: translateX(3px); } }
-.dlg-log { position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%); width: min(92%, 620px); max-height: 52vh; overflow: hidden;
+.dlg-log { position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%); width: min(92%, 620px); max-height: calc(var(--gh, 100vh) * .52); overflow: hidden;
   display: grid; grid-template-rows: auto minmax(0, 1fr); background: #fffaf0; border-radius: 18px; box-shadow: 0 12px 30px rgba(0, 0, 0, .35), inset 0 0 0 2px rgba(42, 33, 25, .9); pointer-events: auto; }
 .dlg-log-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 1.5px dashed rgba(42, 33, 25, .25); }
 .dlg-log ol { margin: 0; padding: 8px 18px 12px 34px; overflow-y: auto; display: grid; gap: 6px; }
-@media (max-height: 460px) { .dlg-face { width: 72px; height: 72px; } .dlg-line { font-size: 1rem; min-height: 2.6em; } .pad-move { grid-template-columns: repeat(3, 54px); grid-template-rows: repeat(2, 54px); } .pad-act { grid-template-columns: repeat(2, 68px); grid-auto-rows: 52px; } }
+/* game frame low (works when the UI is turned on an upright phone) */
+body.low .dlg-face { width: 72px; height: 72px; }
+body.low .dlg-line { font-size: 1rem; min-height: 2.6em; }
+body.low .pad-move { grid-template-columns: repeat(3, 54px); grid-template-rows: repeat(2, 54px); }
+body.low .pad-act { grid-template-columns: repeat(2, 68px); grid-auto-rows: 52px; }
 
 .btn.install { text-decoration: none; border: 2px dashed var(--ink); background: rgba(250, 242, 226, .85); }
 .update-banner { position: absolute; left: 50%; top: calc(12px + var(--safe-t)); transform: translateX(-50%); z-index: 30; background: var(--ink); color: var(--paper); padding: 8px 16px; border-radius: 999px; font-weight: 600; }
@@ -341,14 +349,62 @@ body.cinematic .tbar { opacity: 0; pointer-events: none; }
 @keyframes starpop { from { transform: scale(0) rotate(-40deg); } }
 .node .nstars { position: absolute; bottom: -9px; left: 50%; transform: translateX(-50%); font-size: .6rem; letter-spacing: -1px; color: #c98a10; background: var(--paper); border-radius: 6px; padding: 0 2px; line-height: 1.2; }
 .menu-stars { margin: 10px 0 0; background: rgba(244, 234, 211, .92); display: inline-block; padding: 4px 12px; border-radius: 999px; font-weight: 700; font-size: .92rem; }
-@media (max-height: 460px) { .tbar { width: min(400px, 40%); padding: 4px 8px 6px; } .lane { height: 11px; } .tbb { width: 32px; height: 28px; } .coach { top: calc(50px + var(--safe-t)); font-size: .85rem; } }
+/* game frame low (works when the UI is turned on an upright phone) */
+body.low .tbar { padding: 4px 8px 6px; }
+body.low:not(.touch) .tbar { width: min(400px, 40%); }
+body.low .lane { height: 11px; }
+body.low .tbb { width: 32px; height: 28px; }
+body.low .coach { top: calc(50px + var(--safe-t)); font-size: .85rem; }
 .rules li .hintnum { width: 24px; height: 24px; border-radius: 50%; background: var(--ink); color: #fff; display: grid; place-items: center; font-size: .8rem; font-weight: 800; }
 .rules li.hintrow .btn { margin: 2px 6px 2px 0; }
 #keybar span { white-space: nowrap; }
 body.touch .rules { width: min(62%, 520px); top: calc(8px + var(--safe-t)); transform: translateX(-50%); max-height: 60%; overflow-y: auto; font-size: .86rem; }
 body.touch #pad { z-index: 13; }
-body.touch .tbar { width: clamp(132px, calc(100% - 470px), 560px); min-width: 0; }
+body.touch .tbar { width: clamp(132px, calc(100% - 500px - var(--safe-l) - var(--safe-r)), 560px); min-width: 0; left: calc(50% + (var(--safe-l) - var(--safe-r)) / 2); }
 .tbar.compact .tb-ticklabel { display: none; }
 .tbar.compact .tb-ctrl { justify-content: center; }
 .tbar.compact { padding: 5px 8px; }
 .tbar.compact .tb-track { display: none; }
+
+/* =====================================================================
+   v0.5 — fits every phone (notches, Dynamic Island, short landscape screens) and an install option everywhere
+   ===================================================================== */
+html { height: 100%; height: -webkit-fill-available; }
+body { position: fixed; inset: 0; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; -webkit-touch-callout: none; }
+/* Short screens (a phone on its side is 330–440px tall): menu in two columns, title beside the buttons. */
+body.short .menu { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); grid-template-rows: auto auto auto; column-gap: 22px; align-content: center; place-items: center start; }
+body.short .menu .title-block { grid-row: 1 / span 3; align-self: center; }
+body.short .menu h1 { font-size: clamp(1.7rem, calc(var(--gh, 100vh) * .052 + var(--gw, 100vw) * .01), 2.8rem); margin-bottom: 0; }
+body.short .menu-buttons { width: 100%; max-width: 420px; grid-template-columns: 1fr 1fr; gap: 6px; }
+body.short .menu-buttons .btn { padding-top: 7px; padding-bottom: 7px; min-height: 40px; }
+body.short .menu-buttons .btn.primary, body.short .menu-buttons .install { grid-column: 1 / -1; }
+body.short .menu-note, body.short .menu-stars { margin-top: 6px; }
+body.short .stack-buttons:not(.row) { grid-template-columns: 1fr 1fr; gap: 6px; }
+body.short .stack-buttons:not(.row) .btn.primary { grid-column: 1 / -1; }
+body.short .btn { min-height: 40px; }
+body.short .card { padding: 12px 16px; }
+body.short .card h2, body.short .sheet h2 { font-size: 1.35rem; }
+body.short .sheet { padding: 12px; }
+body.short .screen { padding-top: calc(8px + var(--safe-t)); padding-bottom: calc(8px + var(--safe-b)); }
+/* Nothing in an overlay can be cut off: it scrolls instead. */
+.screen { align-content: safe center; justify-content: safe center; }
+.menu { align-content: safe end; }
+body.short .menu { align-content: safe center; }
+/* Install help */
+.install-steps { display: grid; gap: 10px; margin: 10px 0; padding: 0; list-style: none; counter-reset: st; }
+.install-steps li { display: grid; grid-template-columns: 28px 1fr; gap: 10px; align-items: center; counter-increment: st; }
+.install-steps li::before { content: counter(st); width: 26px; height: 26px; border-radius: 50%; background: var(--ink); color: var(--paper); display: grid; place-items: center; font-weight: 800; font-size: .85rem; }
+.install-steps .ico { display: inline-grid; place-items: center; width: 26px; height: 26px; vertical-align: -7px; border: 1.5px solid var(--ink); border-radius: 7px; background: #fff; margin: 0 2px; }
+.install-steps .ico svg { width: 16px; height: 16px; fill: none; stroke: #0a66d8; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.install-note { background: var(--paper-2); border-radius: 10px; padding: 8px 12px; font-size: .9rem; margin: 8px 0; }
+.install-perks { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; font-size: .85rem; }
+.install-perks li { background: rgba(42, 33, 25, .08); border-radius: 999px; padding: 3px 10px; }
+.menu-buttons .install::before { content: '⤓ '; }
+body.tiny .btn { min-height: 36px; padding-top: 5px; padding-bottom: 5px; font-size: .95rem; }
+body.tiny #pause-where { display: none; }
+body.tiny .card h2 { font-size: 1.2rem; margin-bottom: 2px; }
+body.tiny .stack-buttons { margin-top: 8px; }
+body.short .install-steps { gap: 4px; margin: 6px 0; }
+body.short .install-steps li { line-height: 1.35; }
+body.short .install-perks { display: none; }
+body.short #installhelp .card { width: min(100%, 620px); }
