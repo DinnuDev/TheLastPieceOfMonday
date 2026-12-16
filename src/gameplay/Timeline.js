@@ -8,6 +8,7 @@ export class Timeline {
     this.L = layout;
     this.echoes = [];   // array of action strings, oldest first
     this.current = [];  // actions of the present timeline
+    this.future = [];   // undone actions that can be redone (most recent last)
     this.reset();
   }
   get maxEchoes() { return this.L.maxEchoes; }
@@ -20,8 +21,9 @@ export class Timeline {
   }
 
   /** Perform one present-self action. Returns the tick's events. */
-  act(a) {
+  act(a, keepFuture = false) {
     if (this.state.won) return [];
+    if (!keepFuture) this.future = [];
     step(this.L, this.state, a);
     this.current.push(a);
     this.history.push(snapshot(this.state));
@@ -30,9 +32,30 @@ export class Timeline {
 
   /** Undo the last action; with nothing to undo, undo the last rewind instead. */
   undo() {
-    if (this.current.length) { this.current.pop(); this.replay(); return 'step'; }
-    if (this.echoes.length) { this.current = this.echoes.pop().split(''); this.replay(); return 'echo'; }
+    if (this.current.length) { this.future.push(this.current.pop()); this.replay(); return 'step'; }
+    if (this.echoes.length) { this.future = []; this.current = this.echoes.pop().split(''); this.replay(); return 'echo'; }
     return null;
+  }
+
+  /** Redo the last undone step. */
+  redo() {
+    if (!this.future.length || this.state.won) return null;
+    const a = this.future.pop();
+    return this.act(a, true);
+  }
+
+  /** Total length of the present timeline including undone steps that can be redone. */
+  get span() { return this.current.length + this.future.length; }
+
+  /** Jump to any tick of the present timeline (undo or redo several steps at once). */
+  scrubTo(tick) {
+    const all = this.current.concat(this.future.slice().reverse());
+    tick = Math.max(0, Math.min(all.length, tick));
+    if (tick === this.current.length) return false;
+    this.current = all.slice(0, tick);
+    this.future = all.slice(tick).reverse();
+    this.replay();
+    return true;
   }
 
   canRewind() { return this.current.length > 0 && this.echoes.length < this.maxEchoes; }
@@ -42,19 +65,19 @@ export class Timeline {
     if (!this.current.length) return 'empty';
     if (this.echoes.length >= this.maxEchoes) return 'full';
     this.echoes.push(this.current.join(''));
-    this.current = [];
+    this.current = []; this.future = [];
     this.reset();
     return 'ok';
   }
 
   /** Forget every echo and start the level clean. */
-  restart() { this.echoes = []; this.current = []; this.reset(); }
+  restart() { this.echoes = []; this.current = []; this.future = []; this.reset(); }
 
   replay() {
     const acts = this.current;
     this.current = [];
     this.reset();
-    for (const a of acts) { step(this.L, this.state, a); this.current.push(a); this.history.push(snapshot(this.state)); }
+    for (const a of acts) { if (this.state.won) break; step(this.L, this.state, a); this.current.push(a); this.history.push(snapshot(this.state)); }
     this.state.events = [];
   }
 
