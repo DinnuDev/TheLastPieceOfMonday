@@ -9,10 +9,10 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 
 export const ACTION_LABELS = {
   L: 'Walk left', R: 'Walk right', U: 'Climb up', D: 'Climb down', W: 'Wait one tick', I: 'Use (lever)',
-  rewind: 'Rewind (wind the watch)', undo: 'Undo', restart: 'Restart level', hint: 'Hint', overview: 'Overview / close camera', pause: 'Pause / back',
+  rewind: 'Rewind (wind the watch)', undo: 'Undo (step back)', redo: 'Redo (step forward)', play: 'Play / pause time', restart: 'Restart level', hint: 'Hint', overview: 'Overview / close camera', pause: 'Pause / back',
 };
-const TOUCH = { L: '◀', R: '▶', U: '▲', D: '▼', W: 'Wait', I: 'Use', rewind: 'Rewind', undo: 'Undo', restart: 'Pause menu', hint: '? button', overview: 'Eye button or pinch', pause: 'II button' };
-const PAD = { L: 'D-pad / stick', R: 'D-pad / stick', U: 'D-pad / stick', D: 'D-pad / stick', W: 'X', I: 'A', rewind: 'Y or RB', undo: 'B', restart: '—', hint: 'Back', overview: 'LB', pause: 'Start' };
+const TOUCH = { L: '◀', R: '▶', U: '▲', D: '▼', W: 'Wait', I: 'Use', rewind: 'Rewind', undo: 'Undo or timeline ◀◀', redo: 'Timeline ▶▶', play: 'Timeline ▶', restart: 'Pause menu', hint: '? button', overview: 'Eye button or pinch', pause: 'II button' };
+const PAD = { L: 'D-pad / stick', R: 'D-pad / stick', U: 'D-pad / stick', D: 'D-pad / stick', W: 'X', I: 'A', rewind: 'Y or RB', undo: 'B', redo: 'RT', play: 'LT', restart: '—', hint: 'Back', overview: 'LB', pause: 'Start' };
 
 export function keyName(code) {
   return ({ ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Space: 'Space', Escape: 'Esc', Enter: 'Enter', Backspace: 'Backspace', Period: '.' }[code])
@@ -89,7 +89,8 @@ export class Screens {
       const frag = FRAGMENTS[l.id] ? (save.fragments.includes(l.id) ? 'found' : 'missing') : '';
       const [x, y] = P[i];
       const below = portrait ? 4.5 : (y > 50 ? 9 : -18);
-      return `<button class="node ${st}" style="left:${x}%;top:${y}%" data-level="${l.id}" ${st === 'locked' ? 'aria-disabled="true"' : ''} aria-label="Room ${i + 1}: ${esc(l.title)}${st === 'done' ? ', finished' : st === 'locked' ? ', locked' : ''}${frag === 'found' ? ', memory found' : frag === 'missing' ? ', a memory is hidden here' : ''}">${i + 1}${frag ? `<svg class="frag" viewBox="-12 -12 24 24" aria-hidden="true"><path d="${pieceD()}" fill="${frag === 'found' ? '#f6d98a' : 'none'}" stroke="#a7782f" stroke-width="2" ${frag === 'missing' ? 'stroke-dasharray="3 2"' : ''}/></svg>` : ''}</button>
+      const nst = save.completed[l.id]?.stars || 0;
+      return `<button class="node ${st}" style="left:${x}%;top:${y}%" data-level="${l.id}" ${st === 'locked' ? 'aria-disabled="true"' : ''} aria-label="Room ${i + 1}: ${esc(l.title)}${st === 'done' ? ', finished' : st === 'locked' ? ', locked' : ''}${frag === 'found' ? ', memory found' : frag === 'missing' ? ', a memory is hidden here' : ''}${nst ? `, ${nst} of 3 stars` : ''}">${i + 1}${nst ? `<span class="nstars" aria-hidden="true">${'★'.repeat(nst)}${'☆'.repeat(3 - nst)}</span>` : ''}${frag ? `<svg class="frag" viewBox="-12 -12 24 24" aria-hidden="true"><path d="${pieceD()}" fill="${frag === 'found' ? '#f6d98a' : 'none'}" stroke="#a7782f" stroke-width="2" ${frag === 'missing' ? 'stroke-dasharray="3 2"' : ''}/></svg>` : ''}</button>
         <span class="node-label" style="left:${portrait ? x + (x < 50 ? 22 : -22) : x}%;top:${portrait ? y - 2 : y + below}%">${esc(l.title)}</span>`;
     }).join('');
     const pathD = P.map((p, i) => (i ? 'L' : 'M') + p[0] + ' ' + p[1]).join(' ');
@@ -157,6 +158,10 @@ export class Screens {
 
   // ---------- Level complete ----------
   done(def, index, result, newFragment, isLast) {
+    const STAR = '<svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>';
+    const labels = ['Solved', result.par ? `${result.ticks} / ${result.par} ticks` : 'Quick', 'No hints'];
+    $('done-stars').innerHTML = (result.stars || [true, false, false]).map((on, i) => `<div class="st ${on ? 'on' : ''}">${STAR}<span>${labels[i]}</span></div>`).join('');
+    $('done-stars').setAttribute('aria-label', `${(result.stars || []).filter(Boolean).length} of 3 stars`);
     const ch = chapterOf(def.id);
     $('done-kicker').textContent = `Chapter ${ch.number} · Room ${ch.levels.findIndex(l => l.id === def.id) + 1} of ${ch.levels.length}`;
     $('done-title').textContent = def.title;
