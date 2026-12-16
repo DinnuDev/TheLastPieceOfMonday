@@ -126,6 +126,14 @@ export class Renderer {
   }
 
   // ---- state updates ----
+  screenToTile(sx, sy) {
+    if (!this.L) return null;
+    const x = Math.floor((sx - this.cam.x) / (TS * this.cam.s)), y = Math.floor((sy - this.cam.y) / (TS * this.cam.s));
+    return (x < 0 || y < 0 || x >= this.L.w || y >= this.L.h) ? null : { x, y };
+  }
+  tileScreen(x, y, lift = .5) { return { x: this.cam.x + (x + .5) * TS * this.cam.s, y: this.cam.y + (y + 1 - lift) * TS * this.cam.s, tile: TS * this.cam.s }; }
+  setMarker() {} showDemo() {}
+
   panBy(dx) { if (!this.cam.follow) return; const lim = this.L.w * TS * this.cam.s; this.cam.pan = Math.max(-lim, Math.min(lim, (this.cam.pan || 0) + dx)); }
   setSnapshots(prev, cur, dur = 150) { this.cam.pan = 0; this.prev = prev; this.cur = cur; this.t0 = performance.now(); this.dur = this.opts.reducedMotion ? 60 : dur; this._spawnFx(prev, cur); }
   snapTo(cur) { this.cam.pan = 0; this.prev = cur; this.cur = cur; this.t0 = 0; }
