@@ -4,6 +4,11 @@ A story-driven puzzle adventure, rendered as a lit 3D diorama. Eli wakes up in a
 
 **Status:** Chapters 1 and 2 of 10 are playable: 20 rooms, story scenes, 5 memory fragments, achievements, saving, and touch, keyboard and gamepad controls. Chapters 3–10 are planned in the design document and are not built yet. In the game's chapter map they show as "being written".
 
+## What's new in 0.5
+
+- **Fits every phone**: iPhone 17, iPhone Air, Pro Max, SE, iPads and Android phones. The game keeps clear of the Dynamic Island, notch and home bar whichever way the phone is held, follows Safari's toolbars as they appear and hide, and switches to a compact two-column menu on short screens. Nothing is cut off; long cards scroll.
+- **Install the app** is in the main menu and the pause menu on every device. Android, Chrome and Edge open the browser's own install prompt. iPhone and iPad show illustrated Add to Home Screen steps (Safari, Chrome and other iOS browsers), with help for in-app browsers and other platforms.
+
 ## What's new in 0.4
 
 - **Timeline bar**: every door, echo and neighbour gets a lane, so you can see when things open and who stands where. Drag it to scrub through time; the future you undid stays as a faint redo track.
