@@ -4,6 +4,17 @@ A story-driven puzzle adventure, rendered as a lit 3D diorama. Eli wakes up in a
 
 **Status:** Chapters 1 and 2 of 10 are playable: 20 rooms, story scenes, 5 memory fragments, achievements, saving, and touch, keyboard and gamepad controls. Chapters 3–10 are planned in the design document and are not built yet. In the game's chapter map they show as "being written".
 
+## What's new in 0.4
+
+- **Timeline bar**: every door, echo and neighbour gets a lane, so you can see when things open and who stands where. Drag it to scrub through time; the future you undid stays as a faint redo track.
+- **Undo, redo and play**: `Z` / `Y` step back and forward, `F` plays time forward so you can watch your echoes work.
+- **Tap or click a tile** to walk there.
+- **Wires** run from each plate and lever to the doors it controls, and light up with a pulse when powered.
+- **Rules card** on each new room says what every switch does, plus a step-by-step coach in the early rooms.
+- **Stuck warning** when the room can no longer be solved from where you are.
+- **Stars**: solve it, beat the tick target, and finish without hints. Hints now come in steps, with a "Show me" path on the floor.
+- Confetti and a camera move when you solve a room; an arrow points to the exit when it is off screen.
+
 ## What's new in 0.3
 
 - **Closer camera:** by default the camera frames about six tiles around Eli and follows him. Each room opens with a short establishing shot of the whole space. Press **O** (or the eye button) for the overview, or zoom with the mouse wheel or a two-finger pinch. The choice is remembered.
@@ -48,9 +59,11 @@ The browser test plays every level through the real game, checks save and resume
 | Wait one tick | Space | Wait | X |
 | Use a lever | E | Use | A |
 | Rewind (make an echo) | R | Rewind | Y / RB |
-| Undo | Z | Undo | B |
+| Undo / redo | Z / Y | timeline ‹‹ ›› | B / RT |
+| Play time forward | F | timeline ▶ | LT |
+| Walk to a tile | — | tap or click the tile | — |
 | Restart room | T | Pause menu | — |
-| Hint | H | ? | Back |
+| Rules and hints | H | ? | Back |
 | Pause | Esc | II | Start |
 
 Time only moves when you do: each step, wait or lever pull is one tick. When you rewind, your last attempt becomes an echo, and it repeats your actions on the same ticks. Undo with nothing left to undo takes back the last echo. All keys can be changed in Settings.

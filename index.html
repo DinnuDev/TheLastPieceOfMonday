@@ -52,6 +52,22 @@
     </header>
     <div id="hint-slip" class="slip" hidden role="status"></div>
     <div id="prompt" class="prompt" hidden aria-hidden="true"></div>
+    <div id="coach" class="coach" hidden role="status"><span id="coach-text"></span><button class="chipbtn" id="coach-skip">Got it</button></div>
+    <div id="rules" class="rules" hidden role="dialog" aria-label="How this room works">
+      <div class="rules-head"><b id="rules-title"></b><button class="chipbtn" id="rules-close">Play</button></div>
+      <ul id="rules-list"></ul>
+    </div>
+    <div id="edge-arrow" class="edge-arrow" hidden aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12h12M12 6l6 6-6 6"/></svg><span>Exit</span></div>
+    <div id="tapmark" class="tapmark" hidden aria-hidden="true"></div>
+    <div id="tbar" class="tbar" hidden>
+      <div class="tb-ctrl">
+        <button class="tbb" id="tb-undo" aria-label="Step back (Z)" title="Step back (Z)"><svg viewBox="0 0 24 24"><path d="M11 6l-6 6 6 6M19 6l-6 6 6 6"/></svg></button>
+        <button class="tbb play" id="tb-play" aria-label="Play: let time run" title="Play: let time run (F)"><svg viewBox="0 0 24 24" class="i-play"><path d="M7 5l12 7-12 7z"/></svg><svg viewBox="0 0 24 24" class="i-pause"><path d="M8 5v14M16 5v14"/></svg></button>
+        <button class="tbb" id="tb-redo" aria-label="Step forward (Y)" title="Step forward (Y)"><svg viewBox="0 0 24 24"><path d="M13 6l6 6-6 6M5 6l6 6-6 6"/></svg></button>
+        <span class="tb-ticklabel">tick <b id="tb-tick">0</b></span>
+      </div>
+      <div class="tb-track" id="tb-track" aria-label="Timeline: drag to jump to a tick"><div id="tb-lanes"></div><i id="tb-cursor" class="tb-cursor"></i></div>
+    </div>
     <div id="letterbox" aria-hidden="true"><i></i><i></i></div>
     <div id="toasts" aria-live="polite"></div>
     <p id="sr-status" class="sr-only" aria-live="polite"></p>
@@ -72,7 +88,7 @@
     </div>
   </nav>
   <div id="keybar" hidden>
-    <span><kbd>←</kbd><kbd>→</kbd> walk</span><span data-k="U"><kbd>↑</kbd><kbd>↓</kbd> climb</span><span data-k="W"><kbd>Space</kbd> wait</span><span data-k="I"><kbd>E</kbd> use</span><span data-k="rewind"><kbd>R</kbd> rewind</span><span data-k="undo"><kbd>Z</kbd> undo</span><span><kbd>T</kbd> restart</span><span><kbd>O</kbd> overview</span><span><kbd>H</kbd> hint</span>
+    <span><kbd>←</kbd><kbd>→</kbd> walk</span><span data-k="U"><kbd>↑</kbd><kbd>↓</kbd> climb</span><span data-k="W"><kbd>Space</kbd> wait</span><span data-k="I"><kbd>E</kbd> use</span><span data-k="rewind"><kbd>R</kbd> rewind</span><span data-k="undo"><kbd>Z</kbd><kbd>Y</kbd> undo / redo</span><span><kbd>F</kbd> play time</span><span>click a tile to walk there</span><span><kbd>O</kbd> overview</span><span><kbd>H</kbd> help</span>
   </div>
 </div>
 
@@ -91,6 +107,7 @@
     <button id="m-install" class="btn ghost install" hidden>Install the app</button>
   </div>
   <p id="m-note" class="menu-note"></p>
+  <p id="m-stars" class="menu-stars" hidden></p>
 </section>
 
 <!-- Chapter map -->
@@ -208,6 +225,7 @@
   <div class="card">
     <p class="kicker" id="done-kicker"></p>
     <h2 id="done-title"></h2>
+    <div class="stars" id="done-stars" aria-label="Stars"></div>
     <dl class="stats" id="done-stats"></dl>
     <div id="done-fragment"></div>
     <div class="stack-buttons row">
