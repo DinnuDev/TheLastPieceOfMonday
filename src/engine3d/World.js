@@ -189,6 +189,25 @@ export function buildLevel(L, def, opts = {}) {
     objs.fragment = { g, piece, light, taken: false };
   }
 
+  // ---- wires: every plate and lever is visibly wired to the doors it controls ----
+  objs.wires = [];
+  const srcs = [...L.plates.map((p, i) => ({ ...p, kind: 'plate', i })), ...L.levers.map((l, i) => ({ ...l, kind: 'lever', i }))];
+  const pulseGeo = new THREE.SphereGeometry(.05, 10, 8);
+  srcs.forEach(src => {
+    L.doors.filter(d => d.ch === src.ch).forEach(d => {
+      const sx = tx(src.x), sy = ty(src.y) + (src.kind === 'lever' ? .12 : .04), dx = tx(d.x), dy = ty(d.y) + 1.12;
+      const zb = -.5;
+      const yTop = Math.min(H - 1.15, Math.max(sy, dy) + .55);
+      const pts = [new THREE.Vector3(sx, sy, .05), new THREE.Vector3(sx, sy, zb), new THREE.Vector3(sx, (sy + yTop) / 2, zb), new THREE.Vector3(sx + Math.sign(dx - sx) * .25, yTop, zb),
+        new THREE.Vector3(dx - Math.sign(dx - sx) * .25, yTop, zb), new THREE.Vector3(dx, (dy + yTop) / 2, zb), new THREE.Vector3(dx, dy, zb)];
+      const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', .2);
+      const mat = new THREE.MeshStandardMaterial({ color: '#3b3430', roughness: .5, metalness: .3, emissive: CHANNEL_COLORS[src.ch], emissiveIntensity: .08 });
+      const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 80, .028, 8, false), mat); mesh.castShadow = false; group.add(mesh);
+      const pulses = [0, .5].map(o => { const m = new THREE.Mesh(pulseGeo, new THREE.MeshBasicMaterial({ color: CHANNEL_COLORS[src.ch] })); m.visible = false; m.userData.o = o; group.add(m); return m; });
+      objs.wires.push({ src, mat, curve, pulses, on: false, glow: 0, len: curve.getLength() });
+    });
+  });
+
   // ---- remembered (~) and forgotten (=) tiles, and memory orbs ----
   objs.ghosts = []; objs.orbs = [];
   L.ghosts.forEach(gt => {
@@ -243,6 +262,12 @@ export function buildLevel(L, def, opts = {}) {
     objs.levers.forEach(l => { l.pivot.rotation.z = -l.s.step(dt, l.on ? .62 : -.62, 300, 14); l.knob.material.emissiveIntensity = l.on ? 1.1 : .2; });
     objs.boxes.forEach(b => { const sy = b.sy.step(dt, 1, 300, 10); b.mesh.scale.set(1 / Math.sqrt(sy), sy, 1 / Math.sqrt(sy)); b.mesh.position.y = .42 * sy; b.mesh.rotation.z = b.tilt.step(dt, 0, 160, 8); });
     if (objs.fragment && !objs.fragment.taken) { const f = objs.fragment; f.piece.rotation.y = reduced ? .4 : t * 1.6; f.piece.position.y = reduced ? 0 : Math.sin(t * 2.3) * .06; f.light.intensity = 1.4 + Math.sin(t * 3) * .3; }
+    objs.wires.forEach(w => {
+      w.glow += ((w.on ? 1 : 0) - w.glow) * Math.min(1, dt * 8);
+      w.mat.emissiveIntensity = .08 + w.glow * 2.2;
+      w.mat.color.setRGB(.23 + w.glow * .5, .2 + w.glow * .5, .19 + w.glow * .5);
+      w.pulses.forEach(m => { m.visible = w.on && !reduced; if (m.visible) m.position.copy(w.curve.getPointAt(((t * 1.4 / Math.max(1, w.len)) + m.userData.o) % 1)); });
+    });
     objs.ghosts.forEach(gh => {
       const v = Math.max(0, Math.min(1.15, gh.s.step(dt, gh.solid ? 1 : 0, 140, 11)));
       gh.mat.opacity = Math.min(1, v); gh.solidM.visible = v > .02;

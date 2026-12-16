@@ -69,6 +69,8 @@ const PRESETS = {
   blue: { add: true, color: '#7fb6ff', s: [.05, .13], v: [2.2, 2.2], g: .5, drag: 2, life: [.6, 1.2], grow: -.03, a: .9 },
   mote: { add: true, color: '#ffe8b8', s: [.025, .05], v: [.08, .08], g: .02, drag: .2, life: [4, 7], grow: 0, a: .55, wind: .1, sway: .05 },
   smoke: { add: false, color: '#c9c3bd', s: [.25, .45], v: [.15, .2], g: .45, drag: .4, life: [2.5, 4], grow: .35, a: .45, wind: .6 },
+  confetti: { add: false, color: '#f2b33d', alt: '#2f7fc4', s: [.07, .12], v: [3.4, 5], g: -5, drag: 1.2, life: [1.6, 2.6], grow: 0, a: 1, wind: .3, sway: 2.4, bounce: .2 },
+  confetti2: { add: false, color: '#d9553a', alt: '#5ea83f', s: [.07, .12], v: [3.4, 5], g: -5, drag: 1.2, life: [1.6, 2.6], grow: 0, a: 1, wind: .3, sway: 2.4, bounce: .2 },
   leaf: { add: false, color: '#d08a3a', alt: '#8aa84a', s: [.06, .1], v: [.4, .2], g: -.5, drag: 1.4, life: [5, 8], grow: 0, a: .95, wind: .8, sway: 1.2, bounce: 0 },
 };
 

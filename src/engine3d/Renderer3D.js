@@ -79,7 +79,7 @@ export class Renderer3D {
     this.particles.setScale(this.H * this.dpr / (2 * Math.tan(FOV * Math.PI / 360)));
     this.post = low || hc ? null : makeComposer(this.gl, scene, this.camera, this.W, this.H);
     if (this.post) { this.post.composer.setPixelRatio(this.dpr); this.post.composer.setSize(this.W, this.H); this.post.grade.uniforms.uAspect.value = this.W / this.H; }
-    this.forecastLine = null; this.forecastRef = null;
+    this.forecastLine = null; this.forecastRef = null; this.demoLine = null; this.marker = null; this.markerTile = null;
     this.camInit = false; this.pan = 0;
     this._emitT = 0;
     this.zoom = 0; this.introT = this.opts.reducedMotion ? 0 : 1.6;
@@ -152,6 +152,43 @@ export class Renderer3D {
     this.follow = this.zoom > .05;
   }
 
+  /** A bouncing arrow over a tile, used by coaching. */
+  setMarker(tile) {
+    this.markerTile = tile || null;
+    if (!this.scene) return;
+    if (!this.marker) {
+      const g = new THREE.Group();
+      const m = new THREE.Mesh(new THREE.ConeGeometry(.16, .32, 20), new THREE.MeshStandardMaterial({ color: '#ffd25a', emissive: '#ffb020', emissiveIntensity: 1.8 }));
+      m.rotation.x = Math.PI; g.add(m);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(.32, .025, 8, 40), new THREE.MeshBasicMaterial({ color: '#ffd25a', transparent: true, opacity: .8 }));
+      ring.rotation.x = Math.PI / 2; ring.position.y = -1.08; g.add(ring);
+      this.marker = g;
+    }
+    if (this.marker.parent !== this.scene) this.scene.add(this.marker);
+    this.marker.visible = !!tile;
+  }
+  /** Draw a gold path of what the first echo should do (the "Show me" hint). */
+  showDemo(pts) {
+    if (this.demoLine) { this.scene && this.scene.remove(this.demoLine); this.demoLine = null; }
+    if (!pts || !this.scene) return;
+    const v = pts.map(q => new THREE.Vector3(q.x + .5, this.L.h - 1 - q.y + .35, .4));
+    const geo = new THREE.BufferGeometry().setFromPoints(v);
+    const line = new THREE.Line(geo, new THREE.LineDashedMaterial({ color: '#ffc94a', dashSize: .16, gapSize: .08, depthTest: false })); line.computeLineDistances(); line.renderOrder = 11;
+    const g = new THREE.Group(); g.add(line);
+    const end = new THREE.Mesh(new THREE.SphereGeometry(.1, 14, 10), new THREE.MeshBasicMaterial({ color: '#ffc94a', depthTest: false })); end.position.copy(v.at(-1)); end.renderOrder = 11; g.add(end);
+    this.scene.add(g); this.demoLine = g;
+  }
+  /** Which tile is under a point on the screen (CSS px within the canvas)? */
+  screenToTile(sx, sy) {
+    if (!this.L) return null;
+    const ndc = new THREE.Vector2(sx / this.W * 2 - 1, -(sy / this.H) * 2 + 1);
+    const ray = new THREE.Raycaster(); ray.setFromCamera(ndc, this.camera);
+    const hit = new THREE.Vector3();
+    if (!ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), hit)) return null;
+    const x = Math.floor(hit.x), y = this.L.h - 1 - Math.floor(hit.y);
+    return (x < 0 || y < 0 || x >= this.L.w || y >= this.L.h) ? null : { x, y };
+  }
+
   panBy(dx) { this.pan = Math.max(-this.W, Math.min(this.W, this.pan - dx)); }
   focus(key) { this.focusKey = key; }
 
@@ -189,7 +226,12 @@ export class Renderer3D {
         L.ghosts.forEach((g, i) => { if (after.gsolid[i]) P.emit('blue', tx(g.x), ty(g.y) + .5, .3, 18, { spread: .9, spreadY: .9 }); else P.emit('bigdust', tx(g.x), ty(g.y) + .6, .3, 22, { spread: .9, spreadY: .6 }); });
       }
       if (e.t === 'fragment' && L.fragment) { P.emit('gold', tx(L.fragment.x), ty(L.fragment.y) + .5, 0, 70, { spread: .3 }); this.flash = .6; }
-      if (e.t === 'win') { const c = this.chars.get('p'); c && c.ch.cheer(); P.emit('gold', tx(pl.x), ty(pl.y) + .7, .2, 50, { spread: .6 }); }
+      if (e.t === 'win') {
+        const c = this.chars.get('p'); c && c.ch.cheer();
+        P.emit('gold', tx(pl.x), ty(pl.y) + .7, .2, 60, { spread: .6 });
+        P.emit('confetti', tx(pl.x), ty(pl.y) + 1.4, .3, 70, { spread: 2, floor: ty(pl.y) }); P.emit('confetti2', tx(pl.x), ty(pl.y) + 1.4, .3, 70, { spread: 2, floor: ty(pl.y) });
+        this.focusKey = 'p'; this.flash = .5;
+      }
       if (e.t === 'bump' && e.who === 'player') this.shake = Math.max(this.shake, .02);
     }
     if (pl.x !== pb.x && pl.y === pb.y) P.emit('dust', tx(pl.x) - (pl.x - pb.x) * .3, ty(pl.y) + .03, .1, 3, { spread: .2, floor: ty(pl.y), up: .4 });
@@ -252,6 +294,7 @@ export class Renderer3D {
     L.plates.forEach((p, i) => lv.objs.plates[i].down = cur.platesDown[i]);
     L.doors.forEach((d, i) => lv.objs.doors[i].open = cur.doorsOpen[i]);
     L.levers.forEach((l, i) => lv.objs.levers[i].on = cur.levers[i]);
+    lv.objs.wires.forEach(w => w.on = w.src.kind === 'plate' ? cur.platesDown[w.src.i] : cur.levers[w.src.i]);
     lv.objs.ghosts.forEach((g, i) => g.solid = cur.gsolid[i]);
     lv.objs.orbs.forEach(o => o.taken = cur.memory);
     if (lv.objs.fragment) { const taken = cur.fragmentTaken; lv.objs.fragment.taken = taken; lv.objs.fragment.g.visible = !taken; }
@@ -296,6 +339,7 @@ export class Renderer3D {
     this.env.update(dt, t, actorsW, reduced);
     this._ambient(dt);
     this.particles.update(dt);
+    if (this.marker && this.markerTile && this.marker.visible) { const m = this.markerTile; this.marker.position.set(m.x + .5, this.L.h - 1 - m.y + 1.25 + (reduced ? 0 : Math.abs(Math.sin(t * 3.2)) * .18), .3); this.marker.rotation.y = t * 1.5; }
     this._cameraUpdate(dt);
 
     if (this.post) {
