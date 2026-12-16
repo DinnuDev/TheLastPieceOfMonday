@@ -50,8 +50,17 @@ export class Game {
 
     this._wireUI();
     this.applySettings();
-    window.addEventListener('resize', () => this.layout());
-    window.visualViewport?.addEventListener('resize', () => this.layout());
+    // iPhones report the new size a little after a turn or a toolbar change, so lay out again shortly after.
+    const relayout = () => { this.layout(); clearTimeout(this._lt1); clearTimeout(this._lt2); this._lt1 = setTimeout(() => this.layout(), 180); this._lt2 = setTimeout(() => this.layout(), 520); };
+    window.addEventListener('resize', relayout);
+    window.addEventListener('orientationchange', relayout);
+    window.addEventListener('pageshow', relayout);
+    screen.orientation?.addEventListener?.('change', relayout);
+    window.visualViewport?.addEventListener('resize', relayout);
+    window.visualViewport?.addEventListener('scroll', () => this.layout());
+    // Testing aid: ?safe=top,right,bottom,left pretends the device has those safe-area insets (px).
+    const sp = new URLSearchParams(location.search).get('safe');
+    if (sp) { const [t, r, b, l] = sp.split(',').map(n => (parseFloat(n) || 0) + 'px'); const st = document.documentElement.style; st.setProperty('--env-t', t); st.setProperty('--env-r', r); st.setProperty('--env-b', b); st.setProperty('--env-l', l); }
     document.addEventListener('visibilitychange', () => { if (document.hidden) { this.save.save(true); if (this.mode === 'play') this.pause(); } });
     // The first gesture anywhere unlocks audio (browser autoplay rules).
     const unlock = () => { this.audio.unlock(); };
@@ -92,7 +101,13 @@ export class Game {
   }
 
   layout() {
-    const vw = window.innerWidth, vh = window.innerHeight;
+    // The visible area: the visual viewport where there is one (Safari's toolbars come and go), else the window.
+    const vv = window.visualViewport;
+    const vw = Math.round(vv && vv.width > 0 ? Math.min(vv.width * (vv.scale || 1), window.innerWidth || 1e9) : window.innerWidth);
+    const vh = Math.round(vv && vv.height > 0 ? Math.min(vv.height * (vv.scale || 1), window.innerHeight || 1e9) : window.innerHeight);
+    document.documentElement.style.setProperty('--vt', Math.max(0, Math.round(vv?.offsetTop || 0)) + 'px');
+    document.documentElement.style.setProperty('--vl', Math.max(0, Math.round(vv?.offsetLeft || 0)) + 'px');
+    if (window.scrollY || window.scrollX) window.scrollTo(0, 0);
     const s = this.save.data.settings;
     const touch = s.touchControls === 'on' || (s.touchControls === 'auto' && (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window));
     // The game is always landscape. A phone held upright gets the whole UI turned a quarter, with no prompt.
@@ -106,7 +121,15 @@ export class Game {
     this.touch = touch;
     const playing = this.mode === 'play' || this.mode === 'dialogue' && this.level;
     $('pad').hidden = !(touch && playing && this.view.mode !== 'vignette');
-    const lh = this.rotated ? vw : vh;
+    const lh = this.rotated ? vw : vh, lw = this.rotated ? vh : vw;
+    document.body.classList.toggle('short', lh < 520);
+    document.body.classList.toggle('low', lh <= 460);
+    document.body.classList.toggle('narrow', lw <= 560);
+    document.body.classList.toggle('wide', lw >= 700);
+    document.documentElement.style.setProperty('--gw', lw + 'px');
+    document.documentElement.style.setProperty('--gh', lh + 'px');
+    document.body.classList.toggle('tiny', lh < 380 || lw < 640);
+    const safe = this._safeInsets();
     $('keybar').hidden = !(!touch && playing && this.view.mode !== 'vignette' && lh > 420);
     const stage = $('stage');
     const w = stage.clientWidth, h = stage.clientHeight;
@@ -114,8 +137,21 @@ export class Game {
     const top = hud.hidden ? 0 : hud.offsetHeight + 10;
     const bottom = (touch && !$('pad').hidden) ? 40 : 0;
     const dlg = (this.mode === 'dialogue' && !$('dialogue').hidden) ? Math.min($('dialogue').offsetHeight, h * .45) : 0;
-    this.renderer.resize(w, h, { top, bottom: Math.max(bottom, dlg * .85), left: 0, right: 0 });
+    this.renderer.resize(w, h, { top: Math.max(top, safe.t), bottom: Math.max(bottom, dlg * .85, safe.b), left: safe.l, right: safe.r });
     if (this.mode === 'map') this.screens.renderMap();
+  }
+
+  /** Safe-area insets in the game's own (landscape) frame, in px. */
+  _safeInsets() {
+    let pr = this._safeProbe;
+    if (!pr) {
+      pr = this._safeProbe = document.createElement('div');
+      pr.setAttribute('aria-hidden', 'true');
+      pr.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding:var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l)';
+      $('root').appendChild(pr);
+    }
+    const cs = getComputedStyle(pr);
+    return { t: parseFloat(cs.paddingTop) || 0, r: parseFloat(cs.paddingRight) || 0, b: parseFloat(cs.paddingBottom) || 0, l: parseFloat(cs.paddingLeft) || 0 };
   }
 
   /** On phones, ask the browser for full-screen landscape on the first tap (no prompt; silently ignored where unsupported). */
@@ -231,21 +267,60 @@ export class Game {
   }
 
   _wireInstall() {
-    const btn = $('m-install');
-    const standalone = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone;
-    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    if (standalone) return;
-    window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); this.installEvt = e; btn.hidden = false; });
-    window.addEventListener('appinstalled', () => { btn.hidden = true; this.screens.toast('Installed. You can open it from your home screen or app list.'); });
-    if (ios) btn.hidden = false;
-    btn.onclick = async () => {
-      this.audio.sfx('ui');
-      if (this.installEvt) { this.installEvt.prompt(); const r = await this.installEvt.userChoice.catch(() => null); if (r && r.outcome === 'accepted') btn.hidden = true; this.installEvt = null; return; }
-      $('installhelp-body').innerHTML = ios
-        ? '<ol><li>Tap the <b>Share</b> button in Safari.</li><li>Choose <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>.</li></ol>'
-        : '<p>Open this page in Chrome, Edge, Samsung Internet or Safari, then choose <b>Install app</b> or <b>Add to Home Screen</b> from the browser menu.</p>';
-      this.subBack = 'menu'; this.mode = 'installhelp'; this.screens.show('installhelp');
+    const btns = [$('m-install'), $('p-install')];
+    const ua = navigator.userAgent;
+    const standalone = () => matchMedia('(display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui)').matches || navigator.standalone === true;
+    const ios = /iphone|ipad|ipod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const android = /android/i.test(ua);
+    const inApp = /FBAN|FBAV|Instagram|Line\/|Twitter|Snapchat|TikTok|musical_ly|GSA\/|LinkedInApp|Pinterest/i.test(ua);
+    const iosOther = ios && /CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua);
+    const samsung = /SamsungBrowser/i.test(ua), firefox = /Firefox|FxiOS/i.test(ua);
+    const macSafari = !ios && /Macintosh/.test(ua) && /Safari/.test(ua) && !/Chrome|Chromium|Edg/.test(ua);
+    const show = on => btns.forEach(b => { if (b) b.hidden = !on; });
+    if (standalone()) return show(false);
+    // Offered everywhere: the browser's own install prompt where there is one, clear steps everywhere else.
+    show(true);
+    window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); this.installEvt = e; show(true); });
+    window.addEventListener('appinstalled', () => { show(false); this.installEvt = null; this.screens.toast('Installed. Open it from your home screen or app list.'); });
+    const ico = {
+      share: '<span class="ico" aria-label="Share"><svg viewBox="0 0 24 24"><path d="M12 15V3M8 7l4-4 4 4"/><path d="M6 11H5v10h14V11h-1"/></svg></span>',
+      dots: '<span class="ico" aria-label="More"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg></span>',
+      kebab: '<span class="ico" aria-label="Menu"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/></svg></span>',
+      plus: '<span class="ico" aria-label="Add"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/></svg></span>',
     };
+    const steps = list => `<ol class="install-steps">${list.map(x => `<li><span>${x}</span></li>`).join('')}</ol>`;
+    const help = () => {
+      if (inApp) return `<p class="install-note">This page is open inside another app's browser, which can't install games.</p>` + steps([
+        `Tap ${ico.dots} or ${ico.share} in this app and choose <b>Open in ${ios ? 'Safari' : 'browser'}</b>.`,
+        'Then tap <b>Install the app</b> in the game menu again.']);
+      if (ios && iosOther) return steps([
+        `Tap ${ico.share} <b>Share</b> in the address bar.`,
+        `Choose ${ico.plus} <b>Add to Home Screen</b> (scroll down the list, or tap <b>More</b>).`,
+        'Tap <b>Add</b>. The game appears on your home screen.']) + `<p class="install-note">If you don't see <b>Add to Home Screen</b>, open this page in Safari and try there.</p>`;
+      if (ios) return steps([
+        `Tap ${ico.share} <b>Share</b> in Safari's toolbar. On newer iPhones it's under ${ico.dots} at the bottom right of the address bar.`,
+        `Scroll down and choose ${ico.plus} <b>Add to Home Screen</b>.`,
+        'Leave <b>Open as Web App</b> on, then tap <b>Add</b>.',
+        'Open <b>Monday</b> from your home screen. It runs full screen.']);
+      if (android && samsung) return steps([`Tap the menu ${ico.dots} at the bottom.`, `Choose ${ico.plus} <b>Add page to</b> → <b>Home screen</b>.`, 'Tap <b>Add</b>.']);
+      if (android && firefox) return steps([`Tap the menu ${ico.kebab}.`, `Choose <b>Install</b> or <b>Add to Home screen</b>.`, 'Tap <b>Add</b>.']);
+      if (android) return steps([`Tap the browser menu ${ico.kebab} at the top right.`, `Choose <b>Install app</b> or <b>Add to Home screen</b>.`, 'Tap <b>Install</b>.']) +
+        `<p class="install-note">If nothing shows, give the page a few seconds to finish downloading, then try again.</p>`;
+      if (macSafari) return steps([`In Safari's menu bar choose <b>File</b> → <b>Add to Dock…</b>`, 'Click <b>Add</b>.']);
+      return steps([`In Chrome or Edge, click the install icon at the right end of the address bar, or open the menu ${ico.kebab} and choose <b>Install The Last Piece of Monday</b>.`, 'Click <b>Install</b>.']) +
+        (firefox ? '<p class="install-note">Firefox on computers can\'t install web apps. Open this page in Chrome or Edge to install it.</p>' : '');
+    };
+    const go = async () => {
+      this.audio.sfx('ui');
+      if (this.installEvt) {
+        const evt = this.installEvt; this.installEvt = null;
+        try { await evt.prompt(); const r = await evt.userChoice; if (r && r.outcome === 'accepted') { show(false); return; } } catch {}
+        return;
+      }
+      $('installhelp-body').innerHTML = help();
+      this.subBack = this.mode === 'pause' ? 'pause' : 'menu'; this.mode = 'installhelp'; this.screens.show('installhelp');
+    };
+    btns.forEach(b => b && (b.onclick = go));
   }
 
   /** Called when a new version has been downloaded in the background. */
@@ -328,7 +403,7 @@ export class Game {
       if (!this.coachOn && briefing(this.L).length && !this.seen(rk)) { this.save.data.seen.push(rk); this.save.save(); this.openRules(false); }
       this.updateCoach();
       // Narrow screens hide the objective line in the HUD, so show it once on a slip.
-      if (innerWidth <= 560) { const s = $('hint-slip'); s.innerHTML = `<b>Goal.</b> ${esc(this.def.objective)}`; s.hidden = false; clearTimeout(this.slipT); this.slipT = setTimeout(() => { if (!this.hintsShown) s.hidden = true; }, 6000); }
+      if (document.body.classList.contains('narrow') && !this.coachOn) { const s = $('hint-slip'); s.innerHTML = `<b>Goal.</b> ${esc(this.def.objective)}`; s.hidden = false; clearTimeout(this.slipT); this.slipT = setTimeout(() => { if (!this.hintsShown) s.hidden = true; }, 6000); }
     };
     const scenes = [];
     if (!opts.skipStory) {
