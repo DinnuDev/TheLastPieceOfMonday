@@ -6,6 +6,8 @@ import { Character, badge } from './Characters.js';
 import { buildLevel, buildEnvironment, hashStr } from './World.js';
 import { Particles, makeComposer } from './Effects.js';
 import { makeScene } from './Scenes.js';
+import { setDetail, detail } from './Detail.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const ease = t => t < .5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
 const FOV = 30;
@@ -36,7 +38,8 @@ export class Renderer3D {
   configure(opts) {
     const changed = opts.quality !== this.opts.quality || opts.highContrast !== this.opts.highContrast;
     Object.assign(this.opts, opts);
-    const low = this.opts.quality === 'low';
+    this.tier = setDetail(this.opts.quality);
+    const low = this.tier.name === 'low';
     this.gl.shadowMap.enabled = !low;
     if (changed && this.L) this.setLevel(this.L, this.def);
     if (changed) this.resize(this.W, this.H, this.inset);
@@ -45,7 +48,7 @@ export class Renderer3D {
   resize(w, h, inset) {
     this.W = Math.max(1, w); this.H = Math.max(1, h);
     if (inset) this.inset = inset;
-    this.dpr = Math.min(window.devicePixelRatio || 1, this.opts.quality === 'low' ? 1 : 2);
+    this.dpr = Math.min(window.devicePixelRatio || 1, detail().dpr);
     this.gl.setPixelRatio(this.dpr); this.gl.setSize(this.W, this.H, true);
     this.camera.aspect = this.W / this.H; this.camera.updateProjectionMatrix();
     if (this.post) { this.post.composer.setPixelRatio(this.dpr); this.post.composer.setSize(this.W, this.H); this.post.grade.uniforms.uAspect.value = this.W / this.H; }
@@ -59,31 +62,44 @@ export class Renderer3D {
     this._disposeLevel();
     this.L = L; this.def = def;
     const scene = this.scene = new THREE.Scene();
-    const hc = this.opts.highContrast, low = this.opts.quality === 'low';
+    const hc = this.opts.highContrast, low = detail().name === 'low', tier = detail();
     if (!hc) scene.fog = new THREE.Fog(def.theme === 'station' ? '#e2bc9e' : '#f2cfa6', 26, 110);
     else scene.background = new THREE.Color('#f4efe4');
     this.level = buildLevel(L, def, { quality: this.opts.quality });
     scene.add(this.level.group);
+    // soft image-based lighting, so metal, glass, hair and skin pick up gentle reflections
+    if (tier.env && !hc) { scene.environment = this._envMap(); scene.environmentIntensity = .32; }
     this.env = buildEnvironment(scene, L.w, L.h, def.theme, hashStr(def.id), def.id === 'c1-10' ? '7:41' : '7:42');
     // lighting: warm low sun, sky fill, and a soft front fill so faces read
     scene.add(new THREE.HemisphereLight('#ffe7cc', '#7a7a5a', hc ? 1.6 : 1.05));
     const sun = this.sun = new THREE.DirectionalLight('#ffe0b5', hc ? 2.2 : 2.7);
     const cx = L.w / 2, cy = L.h / 2;
     sun.position.set(cx + 7, cy + 11, 12); sun.target.position.set(cx, cy, 0);
-    sun.castShadow = !low; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0003; sun.shadow.normalBias = .03; sun.shadow.radius = 4;
+    sun.castShadow = !low; sun.shadow.mapSize.set(tier.shadow, tier.shadow); sun.shadow.bias = -.0003; sun.shadow.normalBias = .03; sun.shadow.radius = 4;
     const sc = sun.shadow.camera, ext = Math.max(L.w, L.h) * .75 + 4;
     sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.near = 1; sc.far = 60;
     scene.add(sun, sun.target);
     const fill = new THREE.DirectionalLight('#cfe0ff', .45); fill.position.set(cx - 8, cy + 3, 10); scene.add(fill);
-    this.particles = new Particles(scene, this.opts.quality);
+    this.particles = new Particles(scene, detail().name);
     this.particles.setScale(this.H * this.dpr / (2 * Math.tan(FOV * Math.PI / 360)));
     this.post = low || hc ? null : makeComposer(this.gl, scene, this.camera, this.W, this.H);
     if (this.post) { this.post.composer.setPixelRatio(this.dpr); this.post.composer.setSize(this.W, this.H); this.post.grade.uniforms.uAspect.value = this.W / this.H; }
+    // ambient occlusion only around the diorama, never on the sky or the distant town
+    if (this.post?.ao) this.post.ao.setSceneClipBox(new THREE.Box3(new THREE.Vector3(-5, -4, -4), new THREE.Vector3(L.w + 5, L.h + 8, 7)));
     this.forecastLine = null; this.forecastRef = null; this.demoLine = null; this.marker = null; this.markerTile = null;
     this.camInit = false; this.pan = 0;
     this._emitT = 0;
     this.zoom = 0; this.introT = this.opts.reducedMotion ? 0 : 1.6;
     this._frame(true);
+  }
+
+  _envMap() {
+    if (!this._env) {
+      const pm = new THREE.PMREMGenerator(this.gl);
+      this._env = pm.fromScene(new RoomEnvironment(), .04).texture;
+      pm.dispose();
+    }
+    return this._env;
   }
 
   _disposeLevel() {
@@ -388,12 +404,12 @@ export class Renderer3D {
     if (!s) {
       s = this.stories[view.vignette] = makeScene(view.vignette);
       s.camera.aspect = this.W / this.H; s.camera.updateProjectionMatrix();
-      s.post = this.opts.quality === 'low' ? null : makeComposer(this.gl, s.scene, s.camera, this.W, this.H);
+      s.post = detail().name === 'low' ? null : makeComposer(this.gl, s.scene, s.camera, this.W, this.H);
       if (s.post) { s.post.composer.setPixelRatio(this.dpr); s.post.composer.setSize(this.W, this.H); s.post.grade.uniforms.uAspect.value = this.W / this.H; }
     }
     s.setSpeaker(this.storySpeaker);
     s.update(dt, reduced);
-    if (s.post && this.opts.quality !== 'low') {
+    if (s.post && detail().name !== 'low') {
       s.post.composer.render(dt);
     } else this.gl.render(s.scene, s.camera);
   }

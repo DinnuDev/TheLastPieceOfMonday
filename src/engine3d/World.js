@@ -3,6 +3,7 @@
 // Interactive pieces and decorations carry small physics models: springs, pendulums and verlet ropes.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { detail, seg, applyRelief, reliefPlane } from './Detail.js';
 import { pbr, solid, themeMaterials, clockFaceTexture, canvasTexture, CHANNEL_COLORS } from './Materials.js';
 
 export const D = 0.6;            // half depth of a wall block
@@ -17,9 +18,9 @@ export function rngFrom(seed) { let s = seed >>> 0 || 1; return () => { s = (s +
 export function hashStr(s) { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
 
 const box = (w, h, d, mat, x, y, z, parent, cast = true) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.castShadow = cast; m.receiveShadow = true; parent && parent.add(m); return m; };
-const rbox = (w, h, d, r, mat, x, y, z, parent) => { const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 3, r), mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; parent && parent.add(m); return m; };
-const cyl = (rt, rb, h, mat, x, y, z, parent, seg = 20) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; parent && parent.add(m); return m; };
-const ball = (r, mat, x, y, z, parent) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 12), mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; parent && parent.add(m); return m; };
+const rbox = (w, h, d, r, mat, x, y, z, parent) => { const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, seg(3, 2), r), mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; parent && parent.add(m); return m; };
+const cyl = (rt, rb, h, mat, x, y, z, parent, sg = 20) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg(sg)), mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; parent && parent.add(m); return m; };
+const ball = (r, mat, x, y, z, parent) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, seg(18), seg(12)), mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; parent && parent.add(m); return m; };
 
 /** Box with world-scaled UVs so textures tile at the same size on every surface. */
 function texturedBox(w, h, d, mat, x, y, z, parent, scale = UVS) {
@@ -74,31 +75,56 @@ export function buildLevel(L, def, opts = {}) {
 
   // ---- merged wall geometry, one group per material ----
   const buckets = { wall: [], top: [], under: [] };
-  const quad = (b, p, n, uv) => buckets[b].push({ p, n, uv });
+  // tp: taper at each corner (0 where another face meets this one, so relief never opens a crack); sub: subdivide for relief
+  const quad = (b, p, n, uv, tp = [1, 1, 1, 1], sub = false) => buckets[b].push({ p, n, uv, tp, sub });
+  const RS = detail().relief;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     if (!vis(x, y)) continue;
     const X0 = x, X1 = x + 1, Y0 = ty(y), Y1 = Y0 + 1;
     const fu = (a, b) => [a * UVS, b * UVS];
-    quad('wall', [[X0, Y0, D], [X1, Y0, D], [X1, Y1, D], [X0, Y1, D]], [0, 0, 1], [fu(X0, Y0), fu(X1, Y0), fu(X1, Y1), fu(X0, Y1)]);
-    if (!vis(x, y - 1)) quad('top', [[X0, Y1, D], [X1, Y1, D], [X1, Y1, -D], [X0, Y1, -D]], [0, 1, 0], [fu(X0, D), fu(X1, D), fu(X1, -D), fu(X0, -D)]);
+    // front face: edges are open where the neighbour is not a wall (a side or top face starts there)
+    const oL = !vis(x - 1, y), oR = !vis(x + 1, y), oT = !vis(x, y - 1), oB = !vis(x, y + 1);
+    quad('wall', [[X0, Y0, D], [X1, Y0, D], [X1, Y1, D], [X0, Y1, D]], [0, 0, 1], [fu(X0, Y0), fu(X1, Y0), fu(X1, Y1), fu(X0, Y1)], [oL, oR, oB, oT], true);
+    if (oT) quad('top', [[X0, Y1, D], [X1, Y1, D], [X1, Y1, -D], [X0, Y1, -D]], [0, 1, 0], [fu(X0, D), fu(X1, D), fu(X1, -D), fu(X0, -D)], [oL || vis(x - 1, y - 1), oR || vis(x + 1, y - 1), true, true], true);
     if (!vis(x, y + 1) && y < H - 1) quad('under', [[X0, Y0, -D], [X1, Y0, -D], [X1, Y0, D], [X0, Y0, D]], [0, -1, 0], [fu(X0, -D), fu(X1, -D), fu(X1, D), fu(X0, D)]);
     if (!vis(x - 1, y)) quad('wall', [[X0, Y0, -D], [X0, Y0, D], [X0, Y1, D], [X0, Y1, -D]], [-1, 0, 0], [fu(-D, Y0), fu(D, Y0), fu(D, Y1), fu(-D, Y1)]);
     if (!vis(x + 1, y)) quad('wall', [[X1, Y0, D], [X1, Y0, -D], [X1, Y1, -D], [X1, Y1, D]], [1, 0, 0], [fu(D, Y0), fu(-D, Y0), fu(-D, Y1), fu(D, Y1)]);
   }
   for (const [k, list] of Object.entries(buckets)) {
     if (!list.length) continue;
-    const pos = [], nor = [], uv = [], idx = [];
-    list.forEach((q, i) => {
-      q.p.forEach(p => pos.push(...p)); for (let j = 0; j < 4; j++) nor.push(...q.n); q.uv.forEach(u => uv.push(...u));
-      const b = i * 4; idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+    const pos = [], nor = [], uv = [], idx = [], tap = [];
+    const lerp3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+    const FADE = .1; // relief fades out over the last tenth of a tile before an open edge
+    const sm = t => { t = Math.max(0, Math.min(1, t / FADE)); return t * t * (3 - 2 * t); };
+    list.forEach(q => {
+      // q.p corners: 0 = (u0,v0), 1 = (u1,v0), 2 = (u1,v1), 3 = (u0,v1); q.tp = [openU0, openU1, openV0, openV1]
+      const n = q.sub && RS ? RS : 1, base = pos.length / 3;
+      for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
+        const u = i / n, v = j / n;
+        const a = lerp3(q.p[0], q.p[1], u), b = lerp3(q.p[3], q.p[2], u), p = lerp3(a, b, v);
+        pos.push(...p); nor.push(...q.n);
+        const ua = [q.uv[0][0] + (q.uv[1][0] - q.uv[0][0]) * u, q.uv[0][1] + (q.uv[1][1] - q.uv[0][1]) * u];
+        const ub = [q.uv[3][0] + (q.uv[2][0] - q.uv[3][0]) * u, q.uv[3][1] + (q.uv[2][1] - q.uv[3][1]) * u];
+        uv.push(ua[0] + (ub[0] - ua[0]) * v, ua[1] + (ub[1] - ua[1]) * v);
+        let t = n === 1 ? 0 : 1;
+        if (q.tp[0]) t = Math.min(t, sm(u)); if (q.tp[1]) t = Math.min(t, sm(1 - u));
+        if (q.tp[2]) t = Math.min(t, sm(v)); if (q.tp[3]) t = Math.min(t, sm(1 - v));
+        tap.push(t);
+      }
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        const a = base + j * (n + 1) + i, b = a + 1, c = a + n + 2, d = a + n + 1;
+        idx.push(a, b, c, a, c, d);
+      }
     });
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setAttribute('taper', new THREE.Float32BufferAttribute(tap, 1));
     g.setIndex(idx);
     const mesh = new THREE.Mesh(g, M[k]); mesh.castShadow = true; mesh.receiveShadow = true;
     group.add(mesh);
+    if (RS && k !== 'under') applyRelief(g, M[k]);
   }
   // cartoon trim along exposed floor edges
   const trimMat = indoor ? pbr('darkwood', { color: '#8d6a4c' }) : solid(theme === 'garden' ? '#5f7d36' : '#77706a', { roughness: .8 });
@@ -113,9 +139,9 @@ export function buildLevel(L, def, opts = {}) {
 
   // ---- back wall for interiors ----
   if (indoor && M.back) {
-    const g = new THREE.PlaneGeometry(W - 2, H - 2);
-    const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (W - 2) * UVS, uv.getY(i) * (H - 2) * UVS);
+    const g = reliefPlane(W - 2, H - 2, UVS, detail().relief);
     const back = new THREE.Mesh(g, M.back); back.position.set(W / 2, H / 2, -D); back.receiveShadow = true; group.add(back);
+    applyRelief(g, M.back);
     // skirting boards above each floor surface
     for (let y = 1; y < H; y++) for (let x = 1; x < W - 1; x++) if (!isWall(x, y) && isWall(x, y + 1)) box(1, .12, .03, pbr('darkwood', { color: '#d9c7ad' }), tx(x), ty(y) + .06, -D + .02, group, false);
   }
@@ -584,7 +610,7 @@ export function buildEnvironment(scene, W, H, theme, seed, clockTime = '7:42') {
   const cm = new THREE.MeshStandardMaterial({ color: '#fff8ee', roughness: 1, emissive: '#ffd9b0', emissiveIntensity: .25 });
   for (let i = 0; i < 9; i++) {
     const c = new THREE.Group(); c.position.set(-30 + r() * (W + 60), 14 + r() * 10, -55 - r() * 30); env.add(c);
-    for (let k = 0; k < 6; k++) { const b = new THREE.Mesh(new THREE.SphereGeometry(1.6 + r() * 1.4, 16, 12), cm); b.position.set((k - 2.5) * 1.6, Math.sin(k / 5 * Math.PI) * 1.2, (r() - .5)); b.scale.y = .75; c.add(b); }
+    for (let k = 0; k < 6; k++) { const b = new THREE.Mesh(new THREE.SphereGeometry(1.6 + r() * 1.4, seg(16), seg(12)), cm); b.position.set((k - 2.5) * 1.6, Math.sin(k / 5 * Math.PI) * 1.2, (r() - .5)); b.scale.y = .75; c.add(b); }
     clouds.push({ g: c, v: .15 + r() * .25 });
   }
   // grass tufts in front of the scene, which sway and bend away from people
@@ -602,26 +628,56 @@ export function buildEnvironment(scene, W, H, theme, seed, clockTime = '7:42') {
   };
 }
 
+function bladeGeometry() {
+  // a curved, tapering blade of grass, a few segments tall, bent forward so it catches the light
+  const segs = Math.max(2, seg(3)), w = .028, h = .3, pos = [], uv = [], idx = [];
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs, half = w * (1 - t * .92) / 2, bend = t * t * .08;
+    pos.push(-half, t * h, bend, half, t * h, bend); uv.push(0, t, 1, t);
+  }
+  for (let i = 0; i < segs; i++) { const a = i * 2; idx.push(a, a + 1, a + 3, a, a + 3, a + 2); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
 function makeTufts(env, W, r) {
-  const blade = new THREE.ConeGeometry(.025, .28, 4); blade.translate(0, .14, 0);
-  const count = 520;
-  const mesh = new THREE.InstancedMesh(blade, solid('#6f9a3c', { roughness: .7 }), count);
+  const blade = bladeGeometry();
+  const count = detail().grass || 520;
+  const mat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .65, side: THREE.DoubleSide });
+  // darker at the root, lit at the tip
+  mat.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vH;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvH = uv.y;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vH;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(0.45, 1.15, vH);');
+  };
+  const mesh = new THREE.InstancedMesh(blade, mat, count);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   const data = [];
   for (let i = 0; i < count; i++) {
-    const x = -4 + r() * (W + 8), z = .75 + r() * 2.4, s = .6 + r() * .8;
-    data.push({ x, z, s, ph: r() * 6, lean: (r() - .5) * .3 });
-    mesh.setColorAt(i, new THREE.Color().setHSL(.24 + r() * .06, .45, .3 + r() * .12));
+    // blades grow in little clumps along the lawn in front of the diorama
+    const x = -4 + r() * (W + 8), z = .72 + Math.pow(r(), 1.4) * 2.6, s = .55 + r() * .9;
+    data.push({ x, z, s, ph: r() * 6, lean: (r() - .5) * .35, yaw: (r() - .5) * 2.4 });
+    mesh.setColorAt(i, new THREE.Color().setHSL(.2 + r() * .09, .42 + r() * .15, .3 + r() * .14));
   }
   mesh.castShadow = false; mesh.receiveShadow = true; env.add(mesh);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), sc = new THREE.Vector3();
+  // a few wildflowers among the grass
+  const nf = Math.round(count * .03), fl = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.032, 1), solid('#ffffff', { roughness: .5 }), nf);
+  const fcols = ['#f4f0e6', '#f2c94c', '#e98fa3', '#b79be8'];
+  const m4 = new THREE.Matrix4();
+  for (let i = 0; i < nf; i++) {
+    const x = -4 + r() * (W + 8), z = 1 + r() * 2.2, s = .7 + r() * .6;
+    m4.makeScale(s, s * .6, s).setPosition(x, .98 + .2 * s, z); fl.setMatrixAt(i, m4); fl.setColorAt(i, new THREE.Color(fcols[Math.floor(r() * 4)]));
+  }
+  if (nf) env.add(fl);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), p = new THREE.Vector3(), sc = new THREE.Vector3();
   return {
     update(t, actors) {
       for (let i = 0; i < count; i++) {
         const d = data[i];
         let bend = Math.sin(t * 1.6 + d.ph + d.x * .4) * .14 + d.lean;
         for (const a of actors) { const dx = d.x - a.x; if (a.y < 1.6 && Math.abs(dx) < .7 && d.z < 1.6) bend += Math.sign(dx) * (.7 - Math.abs(dx)) * 1.3; }
-        e.set(0, 0, -bend); q.setFromEuler(e); p.set(d.x, .98, d.z); sc.set(d.s, d.s, d.s);
+        e.set(0, d.yaw, -bend); q.setFromEuler(e); p.set(d.x, .98, d.z); sc.set(d.s, d.s, d.s);
         m.compose(p, q, sc); mesh.setMatrixAt(i, m);
       }
       mesh.instanceMatrix.needsUpdate = true;

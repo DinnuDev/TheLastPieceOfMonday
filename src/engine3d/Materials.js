@@ -36,6 +36,7 @@ export function pbr(name, o = {}) {
     side: o.side ?? THREE.FrontSide,
   });
   if (o.emissive) { m.emissive = new THREE.Color(o.emissive); m.emissiveIntensity = o.emissiveIntensity ?? 1; }
+  m.userData.tex = name;
   matCache.set(key, m);
   return m;
 }

@@ -6,6 +6,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { detail } from './Detail.js';
 
 const VS = `
 attribute float size; attribute float alpha; attribute vec3 pcolor;
@@ -132,12 +134,24 @@ const GradeShader = {
 };
 
 export function makeComposer(renderer, scene, camera, w, h) {
-  const composer = new EffectComposer(renderer);
+  const tier = detail();
+  // Multisampled target so edges stay smooth through the post chain (WebGL 2).
+  const samples = renderer.capabilities.isWebGL2 ? tier.msaa : 0;
+  const rt = new THREE.WebGLRenderTarget(Math.max(1, w), Math.max(1, h), { type: THREE.HalfFloatType, samples });
+  const composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, camera));
+  let ao = null;
+  if (tier.ao) {
+    // Ground-truth ambient occlusion: soft contact shadows in corners, under ledges and where things touch.
+    ao = new GTAOPass(scene, camera, w, h, undefined, { radius: .45, distanceExponent: 1.4, thickness: 1.2, scale: 1.1, samples: 12, distanceFallOff: 1, screenSpaceRadius: false },
+      { lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
+    ao.blendIntensity = .85;
+    composer.addPass(ao);
+  }
   const bloom = new UnrealBloomPass(new THREE.Vector2(w, h), .38, .55, .82);
   composer.addPass(bloom);
   const grade = new ShaderPass(GradeShader);
   composer.addPass(grade);
   composer.addPass(new OutputPass());
-  return { composer, bloom, grade };
+  return { composer, bloom, grade, ao };
 }
