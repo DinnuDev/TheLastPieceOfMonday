@@ -145,6 +145,15 @@ with sync_playwright() as p:
     check('Ultra: walls and floors are subdivided and get surface relief, with ambient occlusion on Ultra', rel[0] > 0 and rel[1] > 0 and rel[2], rel)
     page.screenshot(path=f'{SHOTS}/00-ultra-street.png')
     # the rest runs on High to keep the software renderer quick
+    # out of sight: the room pauses and the sound stops; back in view the sound returns and the pause menu waits
+    hid = page.evaluate('''(async()=>{const g=window.__game; g.audio.unlock(); g.startLevel("c1-09",{skipStory:true}); g.closeRules&&g.closeRules();
+      const set=v=>{Object.defineProperty(document,"hidden",{configurable:true,get:()=>v}); document.dispatchEvent(new Event("visibilitychange"));};
+      set(true); await new Promise(r=>setTimeout(r,300)); const a=[g.mode, g.audio.ctx&&g.audio.ctx.state];
+      set(false); await new Promise(r=>setTimeout(r,300)); a.push(g.mode, g.audio.ctx&&g.audio.ctx.state); return a})()''')
+    check('hiding the game pauses the room and silences the music', hid[0] == 'pause' and hid[1] == 'suspended', hid)
+    check('coming back restores the sound and keeps the room paused', hid[2] == 'pause' and hid[3] == 'running', hid)
+    tb = page.evaluate('(()=>{const r=document.getElementById("tbar").getBoundingClientRect(); return [r.left, r.top, r.right, innerWidth, innerHeight]})()')
+    check('timeline sits small in the top-right corner', tb[1] < 140 and tb[2] > tb[3] - 40 and tb[2] - tb[0] < 260, tb)
     check('Ultra: no script errors', not uerr, uerr[:2])
     ctx.close()
 
