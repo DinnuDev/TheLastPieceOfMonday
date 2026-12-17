@@ -17,7 +17,11 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       const reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
       // A new version took control: apply it at a safe moment (between rooms or in a menu).
       navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) game.onUpdateReady?.(); });
-      const check = () => reg.update().catch(() => {});
+      // If a downloaded version is left waiting (some browsers ignore skipWaiting during install), nudge it.
+      const nudge = w => { if (w && navigator.serviceWorker.controller) w.postMessage('skipWaiting'); };
+      nudge(reg.waiting);
+      reg.addEventListener('updatefound', () => { const w = reg.installing; w && w.addEventListener('statechange', () => { if (w.state === 'installed') nudge(w); }); });
+      const check = () => reg.update().then(() => nudge(reg.waiting)).catch(() => {});
       setInterval(check, 15 * 60 * 1000);
       document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
       window.addEventListener('online', check);
