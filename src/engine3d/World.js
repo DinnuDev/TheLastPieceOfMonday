@@ -660,6 +660,8 @@ function makeTufts(env, W, r) {
     data.push({ x, z, s, ph: r() * 6, lean: (r() - .5) * .35, yaw: (r() - .5) * 2.4 });
     mesh.setColorAt(i, new THREE.Color().setHSL(.2 + r() * .09, .42 + r() * .15, .3 + r() * .14));
   }
+  // the blades move every frame, so the bounds computed from their first pose would wrongly cull them
+  mesh.frustumCulled = false;
   mesh.castShadow = false; mesh.receiveShadow = true; env.add(mesh);
   // a few wildflowers among the grass
   const nf = Math.round(count * .03), fl = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.032, 1), solid('#ffffff', { roughness: .5 }), nf);
@@ -671,7 +673,7 @@ function makeTufts(env, W, r) {
   }
   if (nf) env.add(fl);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), p = new THREE.Vector3(), sc = new THREE.Vector3();
-  return {
+  const api = {
     update(t, actors) {
       for (let i = 0; i < count; i++) {
         const d = data[i];
@@ -683,4 +685,7 @@ function makeTufts(env, W, r) {
       mesh.instanceMatrix.needsUpdate = true;
     },
   };
+  // pose every blade now: with reduced motion the per-frame update never runs
+  api.update(0, []);
+  return api;
 }
