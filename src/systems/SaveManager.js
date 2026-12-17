@@ -6,7 +6,7 @@ const DB = 'last-piece-of-monday', STORE = 'saves', KEY = 'slot1', LS_KEY = 'tlp
 export const DEFAULT_SETTINGS = {
   master: 0.8, music: 0.6, sfx: 0.8,
   textSize: 'm', reducedMotion: null, highContrast: false,
-  quality: 'high', echoPaths: true, touchControls: 'auto', textSpeed: 'normal', camera: 1,
+  quality: 'auto', graphicsRev: 2, echoPaths: true, touchControls: 'auto', textSpeed: 'normal', camera: 1,
   keys: {
     L: ['ArrowLeft', 'KeyA'], R: ['ArrowRight', 'KeyD'], U: ['ArrowUp', 'KeyW'], D: ['ArrowDown', 'KeyS'],
     W: ['Space', 'Period'], I: ['KeyE', 'Enter'], rewind: ['KeyR'], undo: ['KeyZ', 'Backspace'],
@@ -59,6 +59,8 @@ export function migrateSave(raw) {
   const d = defaultSave();
   const merged = { ...d, ...s, stats: { ...d.stats, ...(s.stats || {}) }, settings: { ...d.settings, ...(s.settings || {}) } };
   merged.settings.keys = { ...d.settings.keys, ...((s.settings && s.settings.keys) || {}) };
+  // 0.6 added Auto and Ultra graphics: an old default of High becomes Auto, so computers get Ultra.
+  if ((s.settings?.graphicsRev || 0) < 2) { if (merged.settings.quality === 'high') merged.settings.quality = 'auto'; merged.settings.graphicsRev = 2; }
   return validateSave(merged) ? merged : null;
 }
 
