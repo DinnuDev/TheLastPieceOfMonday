@@ -4,6 +4,11 @@ A story-driven puzzle adventure, rendered as a lit 3D diorama. Eli wakes up in a
 
 **Status:** Chapters 1 and 2 of 10 are playable: 20 rooms, story scenes, 5 memory fragments, achievements, saving, and touch, keyboard and gamepad controls. Chapters 3–10 are planned in the design document and are not built yet. In the game's chapter map they show as "being written".
 
+## What's new in 0.6.3
+
+- **Pauses when out of sight**: switching tabs, minimising the window, locking the phone or switching apps pauses the room and silences all music and sound. Coming back brings the sound back and leaves the pause menu up, so nothing happens without you.
+- **Quieter timeline**: the timeline now sits small and translucent in the top-right corner under the buttons, out of the way of the play area. It brightens when you point at it or drag it.
+
 ## What's new in 0.6
 
 - **Far more geometry**: walls, floors and back walls are finely subdivided and pushed out by each material's height map, so bricks, cobbles, stone, tiles and planks have real relief that catches light and casts shadows (fading out neatly at corners). Curved shapes are tessellated two to three times more finely.
