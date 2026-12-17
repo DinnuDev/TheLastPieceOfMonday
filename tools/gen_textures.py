@@ -62,6 +62,12 @@ def save(name, albedo, height, rough, strength=6.0, ao=0.35):
     cavity = np.clip(1 - (hb - height) * 4, 0, 1) ** 1.5
     occl = (1 - ao) + ao * np.clip(height * 0.6 + 0.4, 0, 1)
     a = np.clip(albedo * (occl * cavity)[..., None], 0, 1)
+    # Height map (512px, normalised) for real surface relief on the 3D walls and floors.
+    hn = cv2.resize(height.astype(np.float32), (512, 512), interpolation=cv2.INTER_AREA)
+    hn = (hn - hn.min()) / max(1e-6, hn.max() - hn.min())
+    cv2.imwrite(f'{OUT}/{name}_height.png', (hn * 255).astype(np.uint8))
+    if os.environ.get('HEIGHT_ONLY'):
+        print('  ', name, '(height)'); return
     cv2.imwrite(f'{OUT}/{name}_albedo.jpg', (a[..., ::-1] * 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 90])
     cv2.imwrite(f'{OUT}/{name}_normal.jpg', normal_from_height(height, strength * height.shape[0] / 256), [cv2.IMWRITE_JPEG_QUALITY, 94])
     cv2.imwrite(f'{OUT}/{name}_rough.jpg', (np.clip(rough, 0, 1) * 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 90])
