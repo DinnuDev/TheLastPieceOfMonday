@@ -22,10 +22,10 @@ export class TimelineBar {
       const frac = rot ? (e.clientY - r.top) / r.height : (e.clientX - r.left) / r.width;
       game.scrubTo(Math.round(Math.max(0, Math.min(1, frac)) * this.n));
     };
-    this.track.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); drag = true; this.track.setPointerCapture(e.pointerId); scrub(e); });
+    this.track.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); drag = true; this.el.classList.add('scrubbing'); this.track.setPointerCapture(e.pointerId); scrub(e); });
     this.track.addEventListener('pointermove', e => { if (drag) scrub(e); });
-    this.track.addEventListener('pointerup', () => { drag = false; });
-    this.track.addEventListener('pointercancel', () => { drag = false; });
+    this.track.addEventListener('pointerup', () => { drag = false; this.el.classList.remove('scrubbing'); });
+    this.track.addEventListener('pointercancel', () => { drag = false; this.el.classList.remove('scrubbing'); });
   }
 
   show(on) { this.el.hidden = !on; }
@@ -33,7 +33,7 @@ export class TimelineBar {
   render() {
     const g = this.game, tl = g.tl, L = g.L;
     if (!tl || this.el.hidden) return;
-    this.el.classList.toggle('compact', this.el.clientWidth > 0 && this.el.clientWidth < 260);
+    this.el.classList.toggle('compact', this.el.clientWidth > 0 && this.el.clientWidth < 140);
     const echoLens = tl.echoes.map(e => e.length), npcLens = L.npcs.map(n => n.actions.length);
     const busyUntil = Math.max(0, ...echoLens, ...npcLens);
     this.n = Math.max(12, tl.span, busyUntil + 2, tl.tick + 4);
