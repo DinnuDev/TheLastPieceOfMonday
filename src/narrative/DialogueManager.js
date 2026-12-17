@@ -104,7 +104,15 @@ export class DialogueManager {
     if (this.active) this.raf = requestAnimationFrame(() => this._tick());
   }
 
-  _scheduleAuto() { clearTimeout(this.autoT); this.autoT = setTimeout(() => { this.autoT = null; if (this.active && this.auto) this._next(); }, 900 + this.full.length * 28); }
+  _scheduleAuto() {
+    clearTimeout(this.autoT);
+    this.autoT = setTimeout(() => {
+      this.autoT = null;
+      // while the game is out of sight, hold the line until the player is back
+      if (document.hidden) { const back = () => { if (!document.hidden) { document.removeEventListener('visibilitychange', back); if (this.active && this.auto) this._scheduleAuto(); } }; document.addEventListener('visibilitychange', back); return; }
+      if (this.active && this.auto) this._next();
+    }, 900 + this.full.length * 28);
+  }
 
   /** Slide the card toward the speaker and point its tail at them. */
   _point() {
