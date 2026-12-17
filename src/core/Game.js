@@ -61,7 +61,20 @@ export class Game {
     // Testing aid: ?safe=top,right,bottom,left pretends the device has those safe-area insets (px).
     const sp = new URLSearchParams(location.search).get('safe');
     if (sp) { const [t, r, b, l] = sp.split(',').map(n => (parseFloat(n) || 0) + 'px'); const st = document.documentElement.style; st.setProperty('--env-t', t); st.setProperty('--env-r', r); st.setProperty('--env-b', b); st.setProperty('--env-l', l); }
-    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.save.save(true); if (this.mode === 'play') this.pause(); } });
+    // Out of sight (another tab, minimised, phone locked or app switched): stop the music and pause the room.
+    const away = () => {
+      if (this._away) return; this._away = true;
+      this.audio.setAway(true);
+      this.save.save(true);
+      this.autoPath = null; this.stopPlay?.();
+      if (this.mode === 'play') this.pause();
+    };
+    const back = () => { if (!this._away || document.hidden) return; this._away = false; this.audio.setAway(false); };
+    document.addEventListener('visibilitychange', () => { if (document.hidden) away(); else back(); });
+    window.addEventListener('pagehide', away);
+    window.addEventListener('pageshow', back);
+    document.addEventListener('freeze', away);
+    document.addEventListener('resume', back);
     // The first gesture anywhere unlocks audio (browser autoplay rules).
     const unlock = () => { this.audio.unlock(); };
     window.addEventListener('pointerdown', unlock, { capture: true });
