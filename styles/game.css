@@ -287,7 +287,6 @@ body.low .pad-act { grid-template-columns: repeat(2, 68px); grid-auto-rows: 52px
 .tbar { position: absolute; left: 50%; bottom: calc(10px + var(--safe-b)); transform: translateX(-50%); z-index: 6; width: min(560px, 46%); min-width: 280px;
   background: rgba(250, 242, 226, .9); border-radius: 16px; box-shadow: 0 6px 18px rgba(0, 0, 0, .25), inset 0 0 0 2px rgba(42, 33, 25, .75); padding: 6px 10px 8px;
   display: grid; gap: 4px; --tb-lane-pad: 30px; transition: opacity .25s; }
-body:not(.touch) .tbar { bottom: calc(10px + var(--safe-b)); }
 body.cinematic .tbar { opacity: 0; pointer-events: none; }
 #pad.idle ~ * .tbar { opacity: .7; }
 .tb-ctrl { display: flex; align-items: center; gap: 6px; }
@@ -351,7 +350,6 @@ body.cinematic .tbar { opacity: 0; pointer-events: none; }
 .menu-stars { margin: 10px 0 0; background: rgba(244, 234, 211, .92); display: inline-block; padding: 4px 12px; border-radius: 999px; font-weight: 700; font-size: .92rem; }
 /* game frame low (works when the UI is turned on an upright phone) */
 body.low .tbar { padding: 4px 8px 6px; }
-body.low:not(.touch) .tbar { width: min(400px, 40%); }
 body.low .lane { height: 11px; }
 body.low .tbb { width: 32px; height: 28px; }
 body.low .coach { top: calc(50px + var(--safe-t)); font-size: .85rem; }
@@ -360,7 +358,6 @@ body.low .coach { top: calc(50px + var(--safe-t)); font-size: .85rem; }
 #keybar span { white-space: nowrap; }
 body.touch .rules { width: min(62%, 520px); top: calc(8px + var(--safe-t)); transform: translateX(-50%); max-height: 60%; overflow-y: auto; font-size: .86rem; }
 body.touch #pad { z-index: 13; }
-body.touch .tbar { width: clamp(132px, calc(100% - 500px - var(--safe-l) - var(--safe-r)), 560px); min-width: 0; left: calc(50% + (var(--safe-l) - var(--safe-r)) / 2); }
 .tbar.compact .tb-ticklabel { display: none; }
 .tbar.compact .tb-ctrl { justify-content: center; }
 .tbar.compact { padding: 5px 8px; }
@@ -408,3 +405,30 @@ body.short .install-steps { gap: 4px; margin: 6px 0; }
 body.short .install-steps li { line-height: 1.35; }
 body.short .install-perks { display: none; }
 body.short #installhelp .card { width: min(100%, 620px); }
+
+/* =====================================================================
+   v0.6.3 — timeline tucked into the top-right corner, small and quiet
+   ===================================================================== */
+:root { --tbw: 232px; }
+body.touch { --tbw: 196px; }
+body.tiny { --tbw: 118px; }
+.tbar { left: auto; bottom: auto; right: calc(10px + var(--safe-r)); top: calc(62px + var(--safe-t)); transform: none;
+  width: var(--tbw); min-width: 0; padding: 4px 6px 5px; gap: 3px; border-radius: 12px; --tb-lane-pad: 22px;
+  background: rgba(250, 242, 226, .72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, .16), inset 0 0 0 1.5px rgba(42, 33, 25, .45); opacity: .82; }
+body.narrow .tbar { top: calc(66px + var(--safe-t)); }
+.tbar:hover, .tbar:focus-within, .tbar.scrubbing { opacity: 1; background: rgba(250, 242, 226, .94); }
+.tbar .tb-ctrl { gap: 4px; }
+.tbar .tbb, body.low .tbar .tbb { width: 28px; height: 24px; border-radius: 8px; border-width: 1.2px; }
+.tbar .tbb svg { width: 14px; height: 14px; }
+.tbar .tb-ticklabel { font-size: .68rem; } .tbar .tb-ticklabel b { font-size: .82rem; }
+.tbar .lane, body.low .tbar .lane { height: 9px; }
+.tbar .lane .g { width: 9px; height: 9px; }
+.tbar .lane .bar { height: 6px; }
+.tbar .tag { font-size: .5rem; line-height: 9px; padding: 0 2px; }
+.tbar .dot { top: 1px; }
+body.tiny .tbar .tb-track { display: none; }
+body.tiny .tbar .tb-ticklabel { display: none; }
+body.tiny .tbar .tb-ctrl { justify-content: center; }
+/* the coach stays clear of it */
+.coach { max-width: min(560px, calc(100% - 2 * (var(--tbw) + 22px + max(var(--safe-l), var(--safe-r))))); min-width: min(240px, 50%); }
