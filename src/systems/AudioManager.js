@@ -19,9 +19,20 @@ const THEME_MENU = {
 export class AudioManager {
   constructor() { this.ctx = null; this.vol = { master: .8, music: .6, sfx: .8 }; this.track = null; this.timer = null; this.enabled = true; }
 
+  /**
+   * Silence everything while the game can't be seen (tab hidden, window minimised, phone locked)
+   * and bring it back when it can. Suspending the audio clock also holds the music where it was.
+   */
+  setAway(away) {
+    this.away = away;
+    if (!this.ctx) return;
+    if (away) { if (this.ctx.state === 'running') this.ctx.suspend().catch(() => {}); }
+    else if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+  }
+
   /** Must be called from a user gesture. */
   unlock() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {}); return; }
+    if (this.ctx) { if (this.ctx.state !== 'running' && !this.away) this.ctx.resume().catch(() => {}); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) { this.enabled = false; return; }
     try {
