@@ -4,6 +4,14 @@ A story-driven puzzle adventure, rendered as a lit 3D diorama. Eli wakes up in a
 
 **Status:** Chapters 1 and 2 of 10 are playable: 20 rooms, story scenes, 5 memory fragments, achievements, saving, and touch, keyboard and gamepad controls. Chapters 3–10 are planned in the design document and are not built yet. In the game's chapter map they show as "being written".
 
+## What's new in 0.6
+
+- **Far more geometry**: walls, floors and back walls are finely subdivided and pushed out by each material's height map, so bricks, cobbles, stone, tiles and planks have real relief that catches light and casts shadows (fading out neatly at corners). Curved shapes are tessellated two to three times more finely.
+- **More detailed characters**: shoes with soles, tongues and cuffs; mitten hands with thumbs; coat hems, pockets and cuffs; irises with highlights and eyelids that close when blinking; inner ears; fuller hair (a fringe and more tufts, more curls, a hair tie, a hat band); and the scarf is now one smooth knitted ribbon instead of blocks.
+- **Better lighting**: soft image-based reflections, ambient occlusion in corners and under ledges (Ultra), multisampled edges through the post effects, and sharper shadows.
+- **Lusher grass**: thousands of curved blades that darken toward the root, with wildflowers.
+- **Graphics setting**: Auto (Ultra on computers, High on phones), Ultra, High or Low. The `tools/gen_textures.py` script now also writes a height map for every texture.
+
 ## What's new in 0.5
 
 - **Fits every phone**: iPhone 17, iPhone Air, Pro Max, SE, iPads and Android phones. The game keeps clear of the Dynamic Island, notch and home bar whichever way the phone is held, follows Safari's toolbars as they appear and hide, and switches to a compact two-column menu on short screens. Nothing is cut off; long cards scroll.
