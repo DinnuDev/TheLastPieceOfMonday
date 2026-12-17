@@ -42,6 +42,9 @@ with sync_playwright() as p:
     page.on('console', lambda m: m.type == 'error' and 'fonts.g' not in m.text and 'Failed to load resource' not in m.text and errors.append(m.text))
     page.goto(URL); page.wait_for_function('window.__game && window.__game.mode === "menu"', timeout=60000)
     check('3D renderer active', page.evaluate('window.__game.is3D'))
+    check('Auto graphics picks Ultra on a computer', page.evaluate('window.__game.renderer.tier && window.__game.renderer.tier.name') == 'ultra')
+    # the desktop run uses High so the software renderer stays quick; Ultra is checked in its own context below
+    page.evaluate('(()=>{const g=window.__game; g.save.data.settings.quality="high"; g.save.save(true); g.applySettings();})()'); time.sleep(1)
     time.sleep(4); page.screenshot(path=f'{SHOTS}/01-menu-desktop.png')
     check('main menu shows', page.is_visible('#menu'))
     check('continue disabled on a fresh save', page.is_disabled('#m-continue'))
@@ -129,6 +132,20 @@ with sync_playwright() as p:
             open(swp, 'w').write(orig)
     except Exception as e:
         check('offline start and auto-update', False, str(e)[:300])
+    ctx.close()
+
+    # ---------- Ultra detail ----------
+    ctx = b.new_context(viewport={'width': 1280, 'height': 720})
+    page = ctx.new_page(); uerr = []
+    page.on('pageerror', lambda e: uerr.append(str(e)))
+    page.goto(URL); page.wait_for_function('window.__game && window.__game.mode === "menu"', timeout=60000)
+    check('Ultra: Auto graphics picks Ultra on a computer', page.evaluate('window.__game.renderer.tier && window.__game.renderer.tier.name') == 'ultra')
+    page.evaluate('(()=>{const g=window.__game; g.startLevel("c1-07",{skipStory:true});})()'); time.sleep(6)
+    rel = page.evaluate('(()=>{let n=0,r=0,ao=!!window.__game.renderer.post?.ao; window.__game.renderer.scene.traverse(o=>{ if(o.geometry&&o.geometry.attributes.taper){n++; if(o.geometry.userData.relief) r++;} }); return [n,r,ao]})()')
+    check('Ultra: walls and floors are subdivided and get surface relief, with ambient occlusion on Ultra', rel[0] > 0 and rel[1] > 0 and rel[2], rel)
+    page.screenshot(path=f'{SHOTS}/00-ultra-street.png')
+    # the rest runs on High to keep the software renderer quick
+    check('Ultra: no script errors', not uerr, uerr[:2])
     ctx.close()
 
     # ---------- portrait phone ----------
