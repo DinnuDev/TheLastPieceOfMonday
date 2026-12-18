@@ -50,8 +50,8 @@ export class InputManager {
   bindButtons(root) {
     root.querySelectorAll('[data-act]').forEach(b => {
       const act = b.dataset.act;
-      b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture?.(e.pointerId); b.classList.add('down'); this.press(act, 'touch'); if (navigator.vibrate && this.haptics) try { navigator.vibrate(8); } catch {} });
-      const end = () => { b.classList.remove('down'); this.release(act); };
+      b.addEventListener('pointerdown', e => { e.preventDefault(); try { b.setPointerCapture?.(e.pointerId); } catch {} b.classList.add('pressed'); this.press(act, 'touch'); if (navigator.vibrate && this.haptics) try { navigator.vibrate(8); } catch {} });
+      const end = () => { b.classList.remove('pressed'); this.release(act); };
       b.addEventListener('pointerup', end); b.addEventListener('pointercancel', end); b.addEventListener('lostpointercapture', end);
       b.addEventListener('click', e => { if (e.detail === 0) this.handler(act, 'key'); }); // keyboard activation
       b.addEventListener('contextmenu', e => e.preventDefault());
