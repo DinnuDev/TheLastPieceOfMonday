@@ -154,6 +154,9 @@ with sync_playwright() as p:
     check('coming back restores the sound and keeps the room paused', hid[2] == 'pause' and hid[3] == 'running', hid)
     tb = page.evaluate('(()=>{const r=document.getElementById("tbar").getBoundingClientRect(); return [r.left, r.top, r.right, innerWidth, innerHeight]})()')
     check('timeline sits small in the top-right corner', tb[1] < 140 and tb[2] > tb[3] - 40 and tb[2] - tb[0] < 260, tb)
+    bump = page.evaluate('''(()=>{const g=window.__game; g.mode="play"; g.screens.hideAll(); g.startLevel("c1-09",{skipStory:true}); g.closeRules&&g.closeRules();
+      for (const c of "RRRUU") g.doStep(c); const t=g.tl.tick; g.doStep("U"); g.doStep("U"); g.doStep("L"); return [t, g.tl.tick, g.tl.state.actors.at(-1).y]})()''')
+    check('climbing past the top of a ladder bumps without using up time', bump[0] == bump[1] - 1 and bump[2] == 1, bump)
     check('Ultra: no script errors', not uerr, uerr[:2])
     ctx.close()
 
