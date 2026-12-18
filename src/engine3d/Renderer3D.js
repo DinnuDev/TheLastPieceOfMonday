@@ -217,7 +217,7 @@ export class Renderer3D {
   snapTo(cur) {
     this.pan = 0;
     this.prev = cur; this.cur = cur; this.t0 = 0;
-    for (const c of this.chars.values()) c.ch.snap();
+    for (const c of this.chars.values()) { c.ch.snap(); c.m = null; }
   }
   playRewind(history, done) {
     if (this.opts.reducedMotion || history.length < 2) { this.flash = 1; done(); return; }
@@ -335,14 +335,34 @@ export class Renderer3D {
       }
       const p = (prev && prev.actors.find(q => q.key === a.key)) || a;
       const fall = a.y > p.y && !a.climb;
-      const kk = fall ? k * k : ease(k);
-      const x = tx(p.x + (a.x - p.x) * kk), y = ty(p.y + (a.y - p.y) * kk);
-      const z = a.kind === 'player' ? .06 : a.kind === 'echo' ? -.08 * a.n : -.12;
-      c.ch.root.position.set(x, y, z);
-      const moving = k < 1 && (a.x !== p.x || a.y !== p.y);
-      const onLadder = L.tiles[a.y * L.w + a.x] === 2 && (a.climb || p.y !== a.y) && !fall;
+      // where the step says the actor should be now: steady speed for walking and climbing, gravity for falls
+      const kk = fall ? k * k : k;
+      const gx = p.x + (a.x - p.x) * kk, gy = p.y + (a.y - p.y) * kk;
+      // a critically damped follower turns tile-by-tile steps into one continuous, organic motion:
+      // it eases into the first step, carries speed through held keys, and settles softly at the end
+      let m = c.m;
+      if (!m || reduced || Math.abs(m.x - gx) > 1.6 || Math.abs(m.y - gy) > 1.6 || this.rewinding) m = c.m = { x: gx, y: gy, vx: 0, vy: 0 };
+      else {
+        // integrated in small sub-steps so it keeps real time even on a slow frame
+        const w = 26, T = Math.min(dt, .12), n = Math.max(1, Math.ceil(T / (1 / 120))), h = T / n;
+        for (let i = 0; i < n; i++) {
+          m.vx += (w * w * (gx - m.x) - 2 * w * m.vx) * h; m.x += m.vx * h;
+          m.vy += (w * w * (gy - m.y) - 2 * w * m.vy) * h; m.y += m.vy * h;
+        }
+      }
+      const x = tx(m.x), y = ty(m.y);
+      const zBase = a.kind === 'player' ? .06 : a.kind === 'echo' ? -.08 * a.n : -.12;
+      const speed = Math.hypot(m.vx, m.vy);
+      const moving = speed > .35 || (k < 1 && (a.x !== p.x || a.y !== p.y));
+      const ladderAt = (qx, qy) => L.tiles[qy * L.w + qx] === 2;
+      // on a ladder, or stepping on or off its top rung
+      const climbing = !fall && (a.climb || ((ladderAt(a.x, a.y) || ladderAt(p.x, p.y)) && (p.y !== a.y || Math.abs(m.vy) > .3)));
+      // on a ladder, step out in front of it (back to the camera, hands on the rungs); otherwise keep the usual depth
+      const zT = climbing ? .47 + (a.kind === 'echo' ? .04 * a.n : 0) : zBase;
+      c.z = c.z === undefined || reduced ? zT : c.z + (zT - c.z) * (1 - Math.exp(-dt * 12));
+      c.ch.root.position.set(x, y, c.z);
       const pushing = moving && a.x !== p.x && prev && prev.boxes.some(b => b.x === a.x && b.y === a.y);
-      c.ch.update(dt, { moving, dx: a.x - p.x, climb: onLadder && (moving || a.climb), falling: fall && k < 1, push: pushing, k, face: a.face, talking: this.focusKey === a.key && this.talking, reduced });
+      c.ch.update(dt, { moving, dx: a.x - p.x, vx: m.vx, vy: m.vy, climb: climbing, falling: fall && k < 1, push: pushing, k, face: a.face, talking: this.focusKey === a.key && this.talking, reduced });
       if (c.bd) c.bd.material.opacity = a.done ? .45 : 1;
       actorsW.push({ x, y, moving, dx: a.x - p.x });
     }

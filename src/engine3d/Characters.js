@@ -145,7 +145,7 @@ export class Character {
 
     // animation state
     this.face = 1; this.yaw = new Spring(.55); this.sy = new Spring(1); this.lean = new Spring(0);
-    this.phase = 0; this.t = Math.random() * 10; this.blinkAt = 1 + Math.random() * 3; this.lookAt = 2 + Math.random() * 3; this.headYaw = new Spring(0);
+    this.phase = 0; this.cphase = 0; this.walkAmt = new Spring(0); this.climbAmt = new Spring(0); this.sway = new Spring(0); this.t = Math.random() * 10; this.blinkAt = 1 + Math.random() * 3; this.lookAt = 2 + Math.random() * 3; this.headYaw = new Spring(0);
     this.talk = 0; this.celebrate = 0; this.wasFalling = false;
   }
 
@@ -201,20 +201,29 @@ export class Character {
     this.t += dt;
     const r = st.reduced;
     if (st.face) this.face = st.face;
-    // facing: three-quarter view toward the camera; back view on ladders
-    const yawTarget = st.climb ? Math.PI : this.face * .62;
+    // facing: three-quarter view toward the camera; back view on ladders (turning the short way round)
+    const cur = this.turn.rotation.y;
+    const yawTarget = st.climb ? (cur < 0 ? -Math.PI : Math.PI) : this.face * .62;
     this.turn.rotation.y = r ? yawTarget : this.yaw.step(dt, yawTarget, 160, 18);
 
-    const walking = st.moving && !st.climb && !st.falling && Math.abs(st.dx) > 0;
-    if (walking) this.phase = (st.k || 0) * Math.PI; else this.phase *= .85;
-    const sw = Math.sin(this.phase) * (walking ? 1 : 0);
+    // gait is driven by distance travelled, so feet match the ground and legs alternate stride by stride
+    const vx = st.vx ?? (st.moving ? st.dx * 7 : 0), vy = st.vy ?? 0;
+    const walking = !st.climb && !st.falling && Math.abs(vx) > .25;
+    this.phase += Math.abs(vx) * dt * Math.PI;
+    const wa = r ? (walking ? 1 : 0) : this.walkAmt.step(dt, walking ? 1 : 0, 220, 22);
+    const sw = Math.sin(this.phase) * wa;
+    const ca = r ? (st.climb ? 1 : 0) : this.climbAmt.step(dt, st.climb ? 1 : 0, 200, 22);
+    if (st.climb) this.cphase += Math.abs(vy) * dt * Math.PI;
 
     // legs and arms
-    if (st.climb) {
-      const c = Math.sin(this.t * 10) * (st.moving ? 1 : .15);
-      this.legs[0].rotation.x = -.5 * c; this.legs[1].rotation.x = .5 * c;
-      this.arms[0].rotation.set(0, 0, 0); this.arms[1].rotation.set(0, 0, 0);
-      this.arms[0].rotation.x = -2.6 + c * .5; this.arms[1].rotation.x = -2.6 - c * .5;
+    if (st.climb || ca > .5) {
+      // hand over hand: one arm reaches for the next rung while the opposite knee lifts
+      const c = Math.sin(this.cphase);
+      const reach = .38 * c;
+      this.arms[0].rotation.set(-2.35 - reach, 0, -.1); this.arms[1].rotation.set(-2.35 + reach, 0, .1);
+      this.legs[0].rotation.x = -.85 * Math.max(0, c) - .1; this.legs[1].rotation.x = -.85 * Math.max(0, -c) - .1;
+      this.climbBob = Math.abs(c) * .035;
+      this.squash.rotation.z = r ? 0 : this.sway.step(dt, c * .07, 120, 16);
     } else if (st.falling) {
       this.legs[0].rotation.x = .4; this.legs[1].rotation.x = -.3;
       this.arms[0].rotation.set(0, 0, -2.4 + Math.sin(this.t * 30) * .3); this.arms[1].rotation.set(0, 0, 2.4 - Math.sin(this.t * 30 + 1) * .3);
@@ -239,13 +248,13 @@ export class Character {
     this.squash.scale.set(1 / Math.sqrt(sy), sy, 1 / Math.sqrt(sy));
 
     // hop while walking, jump when celebrating
-    let hop = walking ? Math.abs(Math.sin(this.phase)) * .07 : 0;
+    let hop = Math.abs(Math.sin(this.phase)) * .06 * wa + (st.climb ? this.climbBob || 0 : 0);
     if (this.celebrate > 0) { this.celebrate -= dt; hop = Math.abs(Math.sin(this.celebrate * 9)) * .35; }
     this.rig.position.y = hop;
 
     // lean into motion
-    const leanT = st.push ? .32 : walking ? .12 : 0;
-    this.squash.rotation.z = 0;
+    const leanT = st.push ? .32 : walking ? .06 + Math.min(.1, Math.abs(vx) * .012) : 0;
+    if (!st.climb) this.squash.rotation.z = r ? 0 : this.sway.step(dt, walking ? Math.sin(this.phase) * .035 : 0, 120, 16);
     this.torso.rotation.x = r ? leanT : this.lean.step(dt, leanT, 120, 14);
 
     // face: blink, look around, talk, brows
