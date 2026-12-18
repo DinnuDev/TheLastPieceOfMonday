@@ -4,6 +4,14 @@ A story-driven puzzle adventure, rendered as a lit 3D diorama. Eli wakes up in a
 
 **Status:** Chapters 1 and 2 of 10 are playable: 20 rooms, story scenes, 5 memory fragments, achievements, saving, and touch, keyboard and gamepad controls. Chapters 3–10 are planned in the design document and are not built yet. In the game's chapter map they show as "being written".
 
+## What's new in 0.7
+
+- **Touch controls fixed**: pressing ▼ used to knock it out of its slot (its layout and "pressed" styles shared a name), so the arrows rearranged themselves mid-climb. The arrows are now a fixed ▲ / ◀ ▼ ▶ cluster and the actions a fixed 2×2 block, both on one baseline and sized to the screen. Buttons that don't apply fade back instead of vanishing, so nothing ever moves under a thumb.
+- **Bumps cost no time**: walking into a wall or pressing ▲ at the top of a ladder no longer uses up a tick (holding ▲ used to quietly shift every echo's timing). You get a bump sound instead; use Wait to let time pass.
+- **Organic movement**: characters follow their steps with a smooth, critically damped motion, so they ease into a walk, keep their speed while a key is held and settle softly. Legs now alternate stride by stride and the body sways a little.
+- **Real climbing**: Eli climbs on the front of the ladder with his back to you, reaching hand over hand with the opposite knee lifting in time with the climb, and turns onto and off the ladder the short way round.
+- The room's floor stays clear of the touch controls on every phone.
+
 ## What's new in 0.6.3
 
 - **Pauses when out of sight**: switching tabs, minimising the window, locking the phone or switching apps pauses the room and silences all music and sound. Coming back brings the sound back and leaves the pause menu up, so nothing happens without you.

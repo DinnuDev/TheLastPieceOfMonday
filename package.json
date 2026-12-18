@@ -1,6 +1,6 @@
 {
   "name": "the-last-piece-of-monday",
-  "version": "0.6.3",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "description": "A story-driven 3D time-echo puzzle adventure. Chapters 1 and 2.",
