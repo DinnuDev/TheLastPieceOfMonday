@@ -148,7 +148,8 @@ export class Game {
     const w = stage.clientWidth, h = stage.clientHeight;
     const hud = $('hud');
     const top = hud.hidden ? 0 : hud.offsetHeight + 10;
-    const bottom = (touch && !$('pad').hidden) ? 40 : 0;
+    // keep the room's floor clear of the touch controls
+    const bottom = (touch && !$('pad').hidden) ? Math.round((document.querySelector('.pad-move')?.offsetHeight || 70) * .6 + 12) : 0;
     const dlg = (this.mode === 'dialogue' && !$('dialogue').hidden) ? Math.min($('dialogue').offsetHeight, h * .45) : 0;
     this.renderer.resize(w, h, { top: Math.max(top, safe.t), bottom: Math.max(bottom, dlg * .85, safe.b), left: safe.l, right: safe.r });
     if (this.mode === 'map') this.screens.renderMap();
@@ -189,8 +190,13 @@ export class Game {
     const canUndo = this.tl.current.length > 0 || this.tl.echoes.length > 0;
     const waitUseful = L.maxEchoes > 0 || L.npcs.length > 0;
     const vis = { U: canUp, D: canDown, I: onLever, rewind: canRewind, undo: canUndo, W: waitUseful, L: true, R: true };
-    $('pad').querySelectorAll('[data-act]').forEach(b => b.classList.toggle('off', !vis[b.dataset.act]));
+    $('pad').querySelectorAll('[data-act]').forEach(b => {
+      const off = !vis[b.dataset.act];
+      if (off && !b.classList.contains('off')) { this.input.release(b.dataset.act); b.classList.remove('pressed'); }
+      b.classList.toggle('off', off);
+    });
     $('pad').querySelector('[data-act=I]').classList.toggle('hot', onLever);
+    $('pad').classList.toggle('ladder', canUp || canDown);
     $('keybar').querySelectorAll('[data-k]').forEach(sp => sp.classList.toggle('off', vis[sp.dataset.k] === false));
     // a floating prompt above Eli when there is something to use or climb
     const pr = $('prompt');
@@ -533,8 +539,26 @@ export class Game {
     }
   }
 
+  /** Would this move leave Eli (and any box) exactly where they are? Then it is a bump, not a step. */
+  _isBump(a) {
+    if (!'LRUD'.includes(a)) return false;
+    const S = this.tl.state, T = JSON.parse(JSON.stringify(S)); T.events = [];
+    simStep(this.L, T, a);
+    const p = T.actors.at(-1), q = S.actors.at(-1);
+    return p.x === q.x && p.y === q.y && T.boxes.every((b, i) => b.x === S.boxes[i].x && b.y === S.boxes[i].y);
+  }
+
   doStep(a) {
     if (this.tl.won) return;
+    // A move into a wall, or up past the top of a ladder, used to cost a tick and quietly shift every echo's
+    // timing (holding ▲ at the top of a ladder did this many times over). Now it just bumps: no time passes.
+    if (this._isBump(a)) {
+      this.input.release(a);
+      const now = performance.now();
+      if (!this._bumpAt || now - this._bumpAt > 260) { this.audio.sfx('bump'); this.renderer.fx && this.renderer.fx([{ t: 'bump', who: 'player' }], this.tl.history.at(-1), this.tl.history.at(-1)); }
+      this._bumpAt = now;
+      return;
+    }
     const before = this.tl.history.at(-1);
     const events = this.tl.act(a);
     const after = this.tl.history.at(-1);
@@ -693,7 +717,7 @@ export class Game {
     this.mode = 'pause';
     $('pause-where').textContent = `${this.def.title} · tick ${this.tl.tick} · ${this.tl.echoes.length}/${this.tl.maxEchoes} echoes`;
     this.screens.show('pause');
-    $('pad').querySelectorAll('.down').forEach(b => b.classList.remove('down'));
+    $('pad').querySelectorAll('.pressed').forEach(b => b.classList.remove('pressed'));
     this.input.held.clear();
   }
   resume() { this.mode = 'play'; this.screens.hideAll(); this.view = { mode: 'play' }; $('hud').hidden = false; this.layout(); }
