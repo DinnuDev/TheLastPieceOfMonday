@@ -59,12 +59,12 @@ button, select, input { font: inherit; color: inherit; }
 #pad { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px calc(14px + var(--safe-r)) calc(10px + var(--safe-b)) calc(14px + var(--safe-l));
   background: #3a2e24; touch-action: none; user-select: none; -webkit-user-select: none; }
 .pad-move { display: grid; grid-template-columns: repeat(3, 58px); grid-template-rows: repeat(2, 54px); gap: 6px; grid-template-areas: ". up ." "left down right"; }
-.pad-move .up { grid-area: up; } .pad-move .left { grid-area: left; } .pad-move .right { grid-area: right; } .pad-move .down { grid-area: down; }
+.pad-move .k-up { grid-area: up; } .pad-move .k-left { grid-area: left; } .pad-move .k-right { grid-area: right; } .pad-move .k-down { grid-area: down; }
 .pad-act { display: grid; grid-template-columns: repeat(2, 72px); grid-auto-rows: 54px; gap: 6px; }
 .pb { display: grid; place-items: center; align-content: center; gap: 0; background: var(--paper); border: 2px solid #1a140f; border-radius: 14px 18px 12px 20px; box-shadow: 0 4px 0 #1a140f; padding: 0; cursor: pointer; font-size: .72rem; font-weight: 800; touch-action: none; }
 .pb svg { width: 26px; height: 26px; fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .pb.small svg { width: 20px; height: 20px; }
-.pb.down, .pb:active { transform: translateY(3px); box-shadow: 0 1px 0 #1a140f; background: #fff6df; }
+.pb.pressed, .pb:active { transform: translateY(3px); box-shadow: 0 1px 0 #1a140f; background: #fff6df; }
 .pb.rewind { background: #cfe0ef; } .pb.rewind svg { stroke: var(--echo); }
 .pb[disabled] { opacity: .45; }
 #keybar { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; padding: 6px 12px calc(6px + var(--safe-b)); background: #3a2e24; color: #e7d6b6; font-size: .8rem; }
@@ -432,3 +432,25 @@ body.tiny .tbar .tb-ticklabel { display: none; }
 body.tiny .tbar .tb-ctrl { justify-content: center; }
 /* the coach stays clear of it */
 .coach { max-width: min(560px, calc(100% - 2 * (var(--tbw) + 22px + max(var(--safe-l), var(--safe-r))))); min-width: min(240px, 50%); }
+
+/* =====================================================================
+   v0.7 — steady, aligned touch controls that never move under a thumb
+   ===================================================================== */
+#pad { --pb: clamp(44px, calc(var(--gh, 400px) * .13), 60px); --pg: clamp(5px, calc(var(--pb) * .12), 8px); }
+#pad, body.landscape.touch #pad { display: flex; justify-content: space-between; align-items: flex-end;
+  padding: 0 calc(14px + var(--safe-r)) calc(12px + var(--safe-b)) calc(14px + var(--safe-l)); }
+/* arrow-key cluster: ▲ over ▼, with ◀ and ▶ beside ▼ */
+.pad-move, body.low .pad-move { display: grid; grid-template-columns: repeat(3, var(--pb)); grid-template-rows: repeat(2, var(--pb)); gap: var(--pg);
+  grid-template-areas: ". up ." "left down right"; }
+/* action cluster: same height as the arrows, so both sit on one baseline */
+.pad-act, body.low .pad-act { display: grid; grid-template-columns: repeat(2, calc(var(--pb) * 1.22)); grid-template-rows: repeat(2, var(--pb)); grid-auto-rows: var(--pb); gap: var(--pg); }
+#pad .pb, #pad .pb.small, #pad .pb.big { width: 100%; height: 100%; border-radius: calc(var(--pb) * .3); }
+#pad .pb svg { width: calc(var(--pb) * .44); height: calc(var(--pb) * .44); }
+#pad .pb.small svg, #pad .pb.big svg { width: calc(var(--pb) * .36); height: calc(var(--pb) * .36); }
+#pad .pb span { font-size: clamp(.56rem, calc(var(--pb) * .19), .72rem); line-height: 1; margin-top: 1px; }
+/* Buttons that don't apply right now fade back but keep their place, so nothing shifts under a finger. */
+#pad .pb.off { opacity: .22 !important; transform: none; pointer-events: none; box-shadow: none; }
+#pad.idle .pb:not(.off) { opacity: .5; }
+#pad .pb:not(.off):active, #pad .pb.pressed { transform: translateY(2px) scale(.96); }
+/* on a ladder, ▲ and ▼ glow so it is clear which way you can go */
+#pad.ladder .pb.k-up:not(.off), #pad.ladder .pb.k-down:not(.off) { background: rgba(255, 236, 190, .92); border-color: #b9781c; }
